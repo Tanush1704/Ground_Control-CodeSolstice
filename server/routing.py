@@ -65,16 +65,18 @@ def route(start: str, end: str, profile: Profile | None, changes: dict[str, bool
     return encode_route(path)
 
 
-def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str, bool], previous: str | None = None) -> dict:
+def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str, bool], previous: str | None = None, walked: float = 0) -> dict:
     conventional = route(start, end, None, changes)
     if isinstance(profile, Mobility):
         planner = PersonalRouter(profile, changes)
-        accessible = planner.choose(start, end, previous)
+        accessible = planner.choose(start, end, previous, walked)
         reasons = planner.decisions_on(conventional["nodes"], previous) if conventional else []
-        reasons += planner.exclusions(start, previous)
+        if endurance := planner.endurance_decision(conventional, walked):
+            reasons.append(endurance)
+        reasons += planner.exclusions(start, previous, walked)
         return {
             "conventional": conventional, "accessible": accessible,
-            "explanation": planner.explanation(accessible, conventional, start, previous),
+            "explanation": planner.explanation(accessible, conventional, start, end, previous, walked),
             "exclusions": [item.payload() for item in dict.fromkeys(reasons)],
         }
     accessible = route(start, end, profile, changes)
@@ -174,7 +176,7 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> di
     if isinstance(profile, Mobility):
         planner = PersonalRouter(profile, changes)
         reached = planner.reachable_distances(start)
-        possible = {key[1] for key in planner.search(start, unknown=True)[0]}
+        possible = planner.reachable_nodes(start, unknown=True)
         reachable_links = planner.links_from(start)
         possible_links = planner.links_from(start, unknown=True)
         def reached_if(toggled: dict[str, bool]) -> set[str]:
@@ -189,8 +191,11 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> di
             return nx.node_connected_component(filtered_graph(profile, toggled), start)
     conventional = nx.single_source_dijkstra_path_length(filtered_graph(None, changes), start, weight="distance")
     dependent = set()
+    dependencies = {"elevator", "ramp", "proposed"}
+    if isinstance(profile, Mobility) and profile.endurance.max_distance is not None:
+        dependencies.update({"rest", "proposed_rest"})
     for id_, feature in FEATURES.items():
-        if feature["type"] in {"elevator", "ramp", "proposed"} and changes.get(id_, DEFAULTS[id_]):
+        if feature["type"] in dependencies and changes.get(id_, DEFAULTS[id_]):
             dependent.update(reached.keys() - reached_if(changes | {id_: False}))
 
     categories = {}
@@ -217,6 +222,7 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> di
     return {
         "nodes": categories,
         "links": links,
+        "endurance_active": isinstance(profile, Mobility) and profile.endurance.max_distance is not None,
         "criteria": {
             "detour_metres": HEATMAP_DETOUR_METRES,
             "detour_percent": HEATMAP_DETOUR_PERCENT,
