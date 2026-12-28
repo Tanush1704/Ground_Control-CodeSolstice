@@ -7,7 +7,8 @@ from itertools import count
 import networkx as nx
 
 from .accessibility import Endurance, Mobility
-from .mall_graph import DEFAULTS, GRAPH, MALL
+from .evidence import EvidenceSnapshot
+from .mall_graph import DEFAULTS, GRAPH, MALL, feature_available
 
 State = tuple[str | None, str]
 RESTS = {entry["node"]: entry for entry in MALL["restAreas"]}
@@ -19,10 +20,12 @@ def walking_mm(leg: dict) -> int:
     return 0 if leg.get("elevator") else round(leg["distance"] * 1000)
 
 
-def suitability(site: dict, profile: Mobility, changes: dict[str, bool]) -> str | None:
+def suitability(site: dict, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> str | None:
     feature = site["feature"]
     if not changes.get(feature, DEFAULTS[feature]):
         return "is temporarily unavailable." if DEFAULTS[feature] else "is a proposed bench."
+    if not feature_available(feature, changes, evidence):
+        return f"has {evidence.state(feature).value} evidence."
     endurance = profile.endurance
     if endurance.rest_requirement == "back_and_arms" and not (site.get("back") and site.get("armrests")):
         return "does not provide both a backrest and armrests."
@@ -53,12 +56,12 @@ class JourneySearch:
 
 
 def explore(graph: nx.DiGraph, start: State, initial_walked: float, profile: Mobility,
-            changes: dict[str, bool], *, objective: str) -> JourneySearch:
+            changes: dict[str, bool], *, objective: str, evidence: EvidenceSnapshot | None = None) -> JourneySearch:
     endurance = profile.endurance
     limit = round(endurance.max_distance * 1000) if endurance.max_distance is not None else None
     preferred = objective == "cost"
     prefer_seating = preferred and profile.preferences.prefer_seating
-    available = {node: site for node, site in RESTS.items() if suitability(site, profile, changes) is None}
+    available = {node: site for node, site in RESTS.items() if suitability(site, profile, changes, evidence) is None}
     weight = objective
     # More distance remaining can make a later connection possible, even after a longer detour.
     frontiers: dict[tuple[State, bool], list[Arrival]] = {}
@@ -92,6 +95,8 @@ def explore(graph: nx.DiGraph, start: State, initial_walked: float, profile: Mob
         # A rest is an explicit choice at the node. Merely passing seating leaves the counter intact.
         if limit is not None and current.walked > 0 and node in available:
             rest_cost = endurance.rest_seconds * endurance.speed if preferred else 0
+            if evidence and objective in {"cost", "trusted"}:
+                rest_cost += evidence.penalty(available[node]["feature"])
             add(Arrival(current.state, 0, current.cost + rest_cost, current.rests + 1,
                         current.seen_seating, current, available[node]))
         for following, edge in graph[current.state].items():
