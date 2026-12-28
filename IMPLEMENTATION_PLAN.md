@@ -62,7 +62,7 @@ Remaining research includes provenance and source authentication, evidence persi
 - [x] Add **What if I get lost?** and fixed checkpoint benchmarks. Audit the previous six stranded journeys using unchanged fixtures and evidence.
 - [x] Checkpoint as `v4.0.0` for local review.
 
-Remaining limitations include user-reported landmarks and walking estimates, a finite synthetic graph, and session-local disruption reports. V4.1 covers camera capture and OCR in the simulation. Real-building positioning and community reporting remain outside V4. The final-stage authentication, persistent mobility profiles, simplified User Mode and separate Judge/Demo Mode requirement above still applies.
+Remaining limitations include user-reported landmarks and walking estimates, a finite synthetic graph, and session-local disruption reports. V4.1 covers camera capture and OCR in the simulation. Real-building positioning remains outside the simulated V4 workflows. The final-stage authentication, persistent mobility profiles, simplified User Mode and separate Judge/Demo Mode requirement above still applies.
 
 
 ## V4.1 computer vision and OCR
@@ -74,3 +74,25 @@ Remaining limitations include user-reported landmarks and walking estimates, a f
 - [x] Preserve V4.0 and the earlier versions. Save V4.1 as a local checkpoint.
 
 The scanner handles English notices and selected COCO object labels. It does not evaluate physical clearance, authenticate reports, or establish real-world accessibility. The permanent final-stage requirement above remains in effect.
+
+## V4.2 Phase A · Local accessibility reports
+
+Store structured reports in SQLite through the standard library. The repository interface separates submission, retrieval and evidence selection from the SQLite adapter so a later PostgreSQL or Supabase adapter can implement the same contract. The backend creates `.groundcontrol/reports.sqlite3` in the worktree on first use. Set `GROUNDCONTROL_REPORT_DB` to use a different persistent path.
+
+- `POST /api/reports` accepts `landmark_id`, `feature_id`, `observation_type` (`operational`, `outage`, `closure`, or `obstruction`), a timezone-aware `observed_at`, a source label, and optional `valid_for_seconds` (default 3,600). It returns 201 on creation and 200 with the existing report on a duplicate. The same fixture, landmark, observation type, UTC timestamp and normalized source identify a duplicate. Resubmission leaves the original validity in place.
+- `GET /api/reports` lists newest submissions first and supports `feature_id`, `landmark_id`, `limit`, and `before_id` filters. Use `next_before_id` to fetch the next page. `GET /api/reports/{id}` returns the saved record, including its expiry timestamp.
+- `GET /api/reports/evidence` resolves the saved observations through the existing evidence engine. It accepts optional timezone-aware `as_of` for reproducible simulation. Route, fallback, recovery, comparison, analysis, and heatmap requests include saved evidence when `use_saved_reports` is true. An inline evidence snapshot supplies the common evaluation time when present. Saved and request-local source identities are separate. Both follow the existing conflict, expiry, physical geometry and endurance rules.
+- SQLite retains expired reports so an older operational report cannot restore a newer expired outage. A fresh disagreement makes the fixture conflicting. Source labels are caller-supplied, and reports describe the synthetic mall. Phase A stores no images, raw OCR or account data.
+
+### Completed Phase B · Reporting and evidence interface
+
+- The Community reports panel submits structured observations at mapped landmarks and displays recent reports, source labels, expiry, and the aggregate community evidence state. Purple map markers open the corresponding reports. Community operational reports appear as **Reported operational**. Simulated inspection evidence has separate markers and details.
+- A visitor can save a confirmed scanner review as a community report. The saved payload contains the landmark, fixture, disruption type, input-source label, observation time, and validity. The existing local scanner demonstration continues to use request-local evidence.
+- **Include community reports in navigation** applies saved reports to routes, fallback checks, recovery, heatmaps, comparison, and analysis. It starts off and resets when loading guided scenarios. The panel refreshes every 30 seconds while visible, on returning to the tab, and after a save. A change affecting the remaining route is checked from the current position with the existing walking budget. Fallback-only updates leave the current route in place.
+- The recent feed and map use the server's clock. When a journey includes a local simulation clock, that timestamp controls which saved reports navigation sees. The panel shows the latest 12 reports, with four in the unfiltered compact view and up to four community markers for the selected floor view. Reports remain local to the server's SQLite file and provenance is self-reported.
+
+### Completed Phase C · Demonstration and evaluation
+
+- Added the two-session walkthrough to **Community reports**. A report saved in one session is available in another session on the same local server. Navigation opt-in stays session-local.
+- Added an eight-case evaluation using independent repository instances and temporary SQLite files. It checks duplicate identity, delayed observations, disagreements, the expiry boundary, later recovery, unchanged routes and mobility constraints. The reference run passed all eight cases with zero false clears and zero route constraint violations.
+- Verified SQLite backup and reopening while retaining expiry and deduplication behavior. Documented local retention, caller-supplied source labels and the absence of per-report deletion. The local repository adapter and the permanent final-stage requirements above remain in place.
