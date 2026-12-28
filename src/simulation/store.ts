@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import { getEvidence, getFallbacks, getRoutes } from './api'
+import { getEvidence, getFallbacks, getRecovery, getRoutes } from './api'
 import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type Route, type RoutePair } from './mall'
+import { atCheckpoint, landmarks, type RecoverySelection, type Reports } from './checkpoints'
 import { evidenceChanges, type EvidenceInput, type EvidenceSnapshot } from './evidence'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
 import { advance, atNode, currentRest, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
@@ -16,6 +17,15 @@ type Request = {
 }
 type Simulator = {
   start: string
+  confirmed: string | null
+  confirmationCurrent: boolean
+  reports: Reports
+  recoveryRest: string | null
+  recoveryHold: boolean
+  recoveryBusy: boolean
+  recoveryMessage: string | null
+  pause: () => void
+  recover: (selection: RecoverySelection) => Promise<boolean>
   end: string
   profile: Profile
   mobility: Mobility
@@ -63,6 +73,7 @@ type Simulator = {
 }
 
 const demo = { ...mall.demo, profile: mall.demo.profile as Profile }
+const noReports: Reports = { links: [], turns: [], heading_unknown: false }
 const newPlan = (node: string): Request => ({ node, status: 'ready', event: null })
 
 export const useSimulator = create<Simulator>((set, get) => {
@@ -73,16 +84,17 @@ export const useSimulator = create<Simulator>((set, get) => {
   let pending: Request = newPlan(demo.start)
 
   function calculate(request: Request) {
+    if (get().recoveryHold || get().recoveryBusy) return
     pending = request
     controller?.abort()
     refresh?.abort()
     refresh = undefined
     const current = new AbortController()
     controller = current
-    const { mobility, end, changes, strategy, evidence } = get()
+    const { mobility, end, changes, strategy, evidence, reports } = get()
     set({ loading: true, error: null, routes: null, preview: null })
     void getRoutes({ start: request.node, previous: request.previous, walked: request.walked, segment: request.segment,
-      end, profile: mobility, changes, strategy, evidence: evidence ?? undefined }, current.signal).then(routes => {
+      end, profile: mobility, changes, strategy, reports, evidence: evidence ?? undefined }, current.signal).then(routes => {
       if (current.signal.aborted) return
       const prefix = routes.recovery_prefix
       const legs: MotionLeg[] = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
@@ -121,11 +133,25 @@ export const useSimulator = create<Simulator>((set, get) => {
     })
   }
 
+  function holdRecovery(message: string) {
+    controller?.abort()
+    refresh?.abort()
+    set(state => ({
+      loading: false, recoveryBusy: false, recoveryRest: null, recoveryHold: true, recoveryMessage: message, status: 'blocked',
+      routes: null, motion: { ...state.motion, rests: [], restElapsed: 0 },
+    }))
+  }
+
   function setInfrastructure(changes: Changes, event: string) {
     const { motion, status, routes, mobility, start, assessmentOffset, loading } = get()
     const changed = changedFixtures(get().changes, changes)
     const reopened = changed.some(id => changes[id] ?? defaultFeatures[id])
     set({ changes, preview: null })
+    if (get().recoveryBusy || get().recoveryRest && disruptionEffect(motion, changed, routes?.resilience, assessmentOffset) === 'primary') {
+      holdRecovery(event + ' Confirm a landmark again before continuing recovery.')
+      return
+    }
+    if (get().recoveryHold || get().recoveryRest) return
     const inProgress = status !== 'blocked' && (status !== 'ready' || motion.node !== start || Boolean(motion.previous))
     if (!loading && inProgress && routes?.accessible) {
       const effect = disruptionEffect(motion, changed, routes.resilience, assessmentOffset)
@@ -151,9 +177,9 @@ export const useSimulator = create<Simulator>((set, get) => {
     refresh?.abort()
     const current = new AbortController()
     refresh = current
-    const { mobility, strategy, end, evidence } = get()
+    const { mobility, strategy, end, evidence, reports } = get()
     const { offset, ...itinerary } = remainingItinerary(motion, changes)
-    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility, evidence: evidence ?? undefined }, current.signal).then(assessment => {
+    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility, reports, evidence: evidence ?? undefined }, current.signal).then(assessment => {
       if (current.signal.aborted) return
       const { routes } = get()
       if (routes) set({ routes: { ...routes, resilience: assessment }, assessmentOffset: offset,
@@ -196,7 +222,11 @@ export const useSimulator = create<Simulator>((set, get) => {
         const atStart = old.status === 'ready' && old.motion.node === old.start && !old.motion.previous
         const regainedOption = changes.regained.some(id =>
           old.routes?.exclusions?.some(item => item.feature_id === id) || old.routes?.uncertain_alternative?.evidence?.features[id])
-        if (old.status === 'arrived') return true
+        if (old.recoveryBusy || old.recoveryRest && lossAhead) {
+          holdRecovery(event + ' Evidence changed. Confirm a landmark again before continuing recovery.')
+          return true
+        }
+        if (old.recoveryHold || old.recoveryRest || old.status === 'arrived') return true
         if (old.loading || !old.routes?.accessible || lossAhead || atStart && (effect !== 'none' || regainedOption)) {
           replan(event, changes.changed)
         } else {
@@ -213,12 +243,71 @@ export const useSimulator = create<Simulator>((set, get) => {
 
   function reset(playback: PlaybackStatus = 'ready') {
     const { start } = get()
-    set({ motion: atNode(start), status: 'ready', notice: null, disruption: null })
+    controller?.abort()
+    set({ confirmed: null, confirmationCurrent: false, reports: noReports, recoveryHold: false, recoveryRest: null, recoveryBusy: false, recoveryMessage: null,
+      motion: atNode(start), status: 'ready', notice: null, disruption: null })
     calculate({ ...newPlan(start), status: playback })
+  }
+
+  async function recover(selection: RecoverySelection): Promise<boolean> {
+    const state = get()
+    const { motion, end, mobility, changes, evidence, strategy } = state
+    if (!landmarks[selection.node] || state.loading || state.evidenceBusy) return false
+    const current = new AbortController()
+    controller?.abort()
+    refresh?.abort()
+    controller = current
+    const exact = atCheckpoint(motion, selection.node)
+    const previous = selection.previous || (exact ? motion.previous : undefined)
+    const reports = { ...state.reports, heading_unknown: !previous }
+    const walked = (motion.walked ?? 0) + (selection.extraWalking ?? 0)
+    const unchanged = exact && !state.recoveryRest && !state.recoveryHold && state.routes?.accessible && previous === motion.previous &&
+      state.routes.accessible.nodes.at(-1) === end
+    const itinerary = unchanged ? remainingItinerary(motion, changes) : null
+    set({ recoveryBusy: true, status: 'paused', preview: null, recoveryMessage: null })
+    try {
+      const result = await getRecovery({ start: selection.node, previous, walked, end, profile: mobility, changes,
+        strategy, reports, evidence: evidence ?? undefined, reason: selection.reason, affected: selection.affected,
+        remaining: itinerary?.nodes, rest_stops: itinerary?.rests }, current.signal)
+      if (current.signal.aborted) return false
+      const { routes, outcome } = result
+      const summary = { confirmed: selection.node, confirmationCurrent: true, changes: result.changes, reports: result.reports,
+        recoveryBusy: false, recoveryMessage: result.message, recoveryHold: outcome === 'hold',
+        recoveryRest: result.rest_node, notice: null, error: null }
+      if (outcome === 'keep') {
+        set({ ...summary, motion: { ...motion, walked }, status: state.status === 'arrived' ? 'arrived' : 'paused' })
+        if (changedFixtures(changes, result.changes).length || result.reports.links.length !== state.reports.links.length ||
+            result.reports.turns.length !== state.reports.turns.length) reassess(get().motion, result.changes, result.message)
+        return true
+      }
+      const legs = (routes?.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
+      const rests = routes?.accessible?.rests ?? []
+      const next = { ...atNode(selection.node, previous), legs, rests, walked }
+      const disruption = selection.reason === 'elevator' && selection.affected && state.routes?.accessible ? {
+        features: [selection.affected], original: state.routes.accessible,
+        status: outcome === 'destination' ? 'rerouted' as const : 'blocked' as const,
+        additional: outcome === 'destination' && routes?.accessible ? Math.round((routes.accessible.distance - remainingDistance(motion)) * 10) / 10 : null,
+      } : null
+      set({ ...summary, routes, motion: next, assessmentOffset: 0, approachDistance: 0, approachSeconds: 0, disruption,
+        status: outcome === 'rest' ? 'paused' : plannedStatus('paused', outcome === 'destination', legs) })
+      return true
+    } catch {
+      if (!current.signal.aborted) holdRecovery('Recovery could not be checked. Stay where it is safe and confirm a landmark to try again.')
+      return false
+    }
   }
 
   return {
     ...demo,
+    confirmed: null,
+    confirmationCurrent: false,
+    reports: noReports,
+    recoveryRest: null,
+    recoveryHold: false,
+    recoveryBusy: false,
+    recoveryMessage: null,
+    pause: () => { if (get().status === 'running') set({ status: 'paused' }) },
+    recover,
     mobility: configured(demo.profile, edits),
     edits,
     demoProfile: false,
@@ -246,6 +335,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     setStrategy: strategy => {
       const { motion, status, mobility } = get()
       set({ strategy })
+      if (get().recoveryRest || get().recoveryHold || get().recoveryBusy) return
       if (status === 'ready') reset()
       else calculate({ node: motion.node, previous: motion.previous, segment: segmentPosition(motion),
         walked: mobility.endurance.max_distance === null ? undefined : motion.walked, status, event: null })
@@ -323,21 +413,31 @@ export const useSimulator = create<Simulator>((set, get) => {
     retry: () => calculate(pending),
     reset: () => reset(),
     play: () => {
-      const { status, motion, loading, error } = get()
-      if (loading || error || status === 'blocked' || !motion.legs[motion.index]) return
+      const { status, motion, loading, error, recoveryBusy } = get()
+      if (loading || recoveryBusy || error || status === 'blocked' || (!motion.legs[motion.index] && !currentRest(motion))) return
       set({ status: status === 'running' ? 'paused' : 'running' })
     },
     setSpeed: speed => set({ speed }),
     tick: delta => {
-      const { status, loading, error, motion, speed, profile, mobility, routes, changes, end, evidenceBusy } = get()
-      if (status !== 'running' || loading || error || evidenceBusy) return
+      const { status, loading, error, motion, speed, profile, mobility, routes, changes, end, evidenceBusy, recoveryBusy, recoveryRest } = get()
+      if (status !== 'running' || loading || error || evidenceBusy || recoveryBusy) return
       const preset = profileById[profile]
       const time = Math.min(delta, .07) * speed * preset.speed / preset.endurance.speed
       const moved = currentRest(motion)
         ? restProgress(motion, time, changes)
         : advance(motion, time * mobility.endurance.speed, changes)
-      const next = moved.index >= moved.legs.length ? routes?.accessible && moved.node === end ? 'arrived' : 'blocked' : status
-      set({ motion: moved, status: next })
+      if (recoveryRest && moved.node === recoveryRest && !currentRest(moved) && moved.index >= moved.legs.length) {
+        if (moved.walked !== 0 || moved.restIndex !== moved.rests?.length) {
+          holdRecovery('The planned rest could not be completed. Confirm a landmark before continuing.')
+          return
+        }
+        set({ motion: moved, recoveryRest: null, recoveryMessage: null, status: 'paused' })
+        calculate({ node: moved.node, previous: moved.previous, walked: moved.walked, status: 'paused', event: 'Rest complete.' })
+        return
+      }
+      const next = moved.index >= moved.legs.length && !currentRest(moved) ? routes?.accessible && moved.node === end ? 'arrived' : 'blocked' : status
+      const leftCheckpoint = motion.node !== moved.node || motion.index !== moved.index || moved.progress > 0
+      set(state => ({ motion: moved, status: next, confirmationCurrent: state.confirmationCurrent && !leftCheckpoint }))
     },
   }
 })
