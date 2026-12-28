@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from .routing import FEATURES, NODES, Profile, analysis, route_pair
+from .routing import FEATURES, NODES, Profile, analysis, heatmap, route_pair
 
 app = FastAPI(title="AccessLens Simulation API", version="0.1.0")
 
@@ -39,3 +39,9 @@ def routes(payload: RouteRequest):
 def evaluate(payload: Scenario):
     validate_scenario(payload)
     return analysis(payload.start, payload.profile, payload.changes)
+
+
+@app.post("/api/heatmap")
+def evaluate_heatmap(payload: Scenario):
+    validate_scenario(payload)
+    return heatmap(payload.start, payload.profile, payload.changes)
