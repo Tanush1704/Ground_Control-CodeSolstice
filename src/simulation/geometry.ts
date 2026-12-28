@@ -1,5 +1,5 @@
 import { palette } from '../palette'
-import { mall, type Position, type Room } from './mall'
+import { lifts, mall, nodes, ramps, type Position, type Room } from './mall'
 
 export type Shape = {
   kind: 'box' | 'round' | 'leaves'
@@ -69,6 +69,7 @@ export function makeFloor(level: number) {
     }
   }
   const shop = (room: Room) => {
+    const firstShape = shapes.length
     const { x, z, width: w, depth: d, door, entry, color, theme } = room
     const left = x - w / 2
     const right = x + w / 2
@@ -78,7 +79,7 @@ export function makeFloor(level: number) {
     wall(x, back, w, .19, 2.15)
     wall(left, z, .18, d, 1.95)
     wall(right, z, .18, d, 1.95)
-    const doorWidth = theme === 'washroom' ? 1.55 : 1.85
+    const doorWidth = room.opening.clearWidth
     for (const [from, to] of [[left, door - doorWidth / 2], [door + doorWidth / 2, right]]) {
       if (to - from < .08) continue
       const midpoint = (from + to) / 2
@@ -89,7 +90,15 @@ export function makeFloor(level: number) {
       box([midpoint, 1.43, front], [span, .075, .16], palette.ink, 'metal')
       for (const edge of [from + .035, midpoint, to - .035]) box([edge, .72, front], [.047, 1.42, .14], '#6e857c', 'metal')
     }
-    box([door, .039, front], [doorWidth, .023, .36], '#afbcac')
+    box([door, room.opening.threshold / 2, front], [doorWidth, room.opening.threshold, .36], '#afbcac')
+    if (room.opening.type === 'automatic') {
+      for (const side of [-1, 1]) {
+        box([door + side * (doorWidth / 2 + .08), .75, front], [.11, 1.5, .14], '#82918b', 'metal')
+      }
+    } else if (room.opening.type === 'manual') {
+      // The leaf is shown parked beside its opening so the avatar can use the existing route.
+      box([door - doorWidth / 2 - .085, .79, front + .32], [.065, 1.58, .59], '#9f95ad')
+    }
     const signWidth = Math.min(w - .3, Math.max(2.5, doorWidth + 1.2))
     const signX = Math.max(left + signWidth / 2 + .1, Math.min(right - signWidth / 2 - .1, door))
     box([signX, 1.94, front], [signWidth, .42, .14], palette.ink)
@@ -132,6 +141,8 @@ export function makeFloor(level: number) {
       }
       box([right - .92, .46, front - 1.32], [1.03, .91, .69], '#b59472')
     }
+    const elevation = nodes[room.id]?.elevation ?? 0
+    for (let index = firstShape; index < shapes.length; index++) shapes[index].at[1] += elevation
   }
 
   if (level === 0) {
@@ -152,15 +163,22 @@ export function makeFloor(level: number) {
     bench(-12.9, 8.38)
     bench(-10.64, 7.31)
     bench(.35, 7.92)
-    box([13.8, .044, 4.56], [1.48, .08, 2.7], '#8c9d6f')
-    for (const x of [13.08, 14.52]) box([x, .094, 4.56], [.045, .015, 2.7], palette.lime)
-    for (let i = 0; i < 7; i++) box([13.8, .089, 3.5 + i * .33], [1.43, .013, .035], '#ccd8c8')
-    for (let i = 0; i < 4; i++) box([11.3 + i * .55, .045 + i * .024, 5.35], [.55, .09 + i * .048, .65], '#b7b8ab')
+    const stepRise = ramps.washroom_ramp.rise / 4
+    for (let i = 0; i < 4; i++) {
+      const rise = stepRise * (i + 1)
+      box([11.35 + i * .7, rise / 2, 5.35], [.7, rise, .65], '#b7b8ab')
+    }
+    box([13.8, ramps.washroom_ramp.rise / 2, 5.56], [.65, ramps.washroom_ramp.rise, .54], '#b7b8ab')
   } else {
-    floor(0, -6.82, 32, 8.36)
-    floor(-13.95, -1.98, 4.10, 1.32)
-    floor(0, -1.98, 20.2, 1.32)
-    floor(13.95, -1.98, 4.10, 1.32)
+    const west = mall.accessibility.lifts.west_lift, east = mall.accessibility.lifts.east_lift
+    const rear = east.front - east.cabinDepth - .09
+    const front = east.front
+    floor(0, (-11 + rear) / 2, 32, rear + 11)
+    const westHalf = (west.cabinWidth + .18) / 2, eastHalf = (east.cabinWidth + .18) / 2
+    const spans = [[-16, west.x - westHalf], [west.x + westHalf, east.x - eastHalf], [east.x + eastHalf, 16]]
+    for (const [left, right] of spans) floor((left + right) / 2, (rear + front) / 2, right - left, front - rear)
+    const westRear = west.front - west.cabinDepth - .09
+    floor(west.x, (rear + westRear) / 2, westHalf * 2, westRear - rear)
     floor(0, -1.06, 32, .52)
     floor(-8.48, .19, 15.04, 1.98)
     floor(2.6, .19, 3.34, 1.98)
@@ -178,26 +196,43 @@ export function makeFloor(level: number) {
     plant(-8.2, 7.85, 1.08)
     plant(13.9, 3.78, 1.3)
     plant(4.2, -2.3, .82)
-    box([-11.5, .077, 3.68], [.85, .145, 1.3], '#bbb6a4')
-    for (let i = 0; i < 4; i++) box([-11.5, .086 + i * .026, 3.8 + i * .18], [.85, .17 + i * .052, .18], '#ccbeaa')
+    const rise = ramps.proposed_ramp.rise / 4
+    for (let i = 0; i < 4; i++) box([-11.5, rise * (i + 1) / 2, 3.55 + i * .28], [.85, rise * (i + 1), .28], '#ccbeaa')
+    box([-11.5, ramps.proposed_ramp.rise / 2, 4.24], [.90, ramps.proposed_ramp.rise, .28], '#ccbeaa')
     bench(12, 3.55)
   }
-  for (const z of [-2.12, .12]) {
-    box([15.5, .96, z], [.15, 1.92, .15], '#769485')
+  const exit = mall.accessibility.exit
+  for (const side of [-1, 1]) {
+    box([15.5, .96, -1 + side * (exit.clearWidth + .15) / 2], [.15, 1.92, .15], '#769485')
   }
   box([15.5, 1.96, -1], [.22, .14, 2.39], '#769485')
   box([15.39, 1.96, -1], [.055, .36, 1.74], palette.ink)
-  box([15.49, .018, -1], [.9, .036, 2], '#c2d7c4')
+  box([15.49, exit.threshold / 2, -1], [.9, exit.threshold, exit.clearWidth], '#c2d7c4')
 
-  for (const x of [-11, 11]) {
-    box([x, .021, -1.185], [1.72, .05, .27], '#bfd3c2')
-    box([x - .91, 1.04, -1.99], [.13, 2.08, 1.36], '#9dacaa', 'metal')
-    box([x + .91, 1.04, -1.99], [.13, 2.08, 1.36], '#9dacaa', 'metal')
-    box([x, 1.04, -2.65], [1.93, 2.08, .16], '#c0c7be', 'metal')
-    box([x, 2.09, -1.28], [1.97, .24, .16], palette.ink, 'metal')
-    box([x + .94, 1.08, -1.24], [.17, .30, .055], palette.ink)
-    box([x + .94, 1.11, -1.204], [.068, .076, .018], '#def2bc', 'light')
-    box([x, 1.97, -1.52], [1.4, .032, .11], '#fff2d3', 'light')
+  for (const [key, lift] of lifts) {
+    const { x, front, cabinWidth, cabinDepth, clearWidth, threshold } = lift
+    const shell = .09
+    const outer = cabinWidth + 2 * shell
+    const jamb = (outer - clearWidth) / 2
+    const rear = front - cabinDepth
+    box([x, threshold / 2, front + .115], [clearWidth, threshold, .23], '#bfd3c2')
+    for (const sign of [-1, 1]) {
+      box([x + sign * (cabinWidth / 2 + shell / 2), 1.04, (front + rear) / 2], [shell, 2.08, cabinDepth], '#9dacaa', 'metal')
+      box([x + sign * (clearWidth / 2 + jamb / 2), .995, front], [jamb, 1.99, .10], '#93a5a0', 'metal')
+    }
+    box([x, 1.04, rear - shell / 2], [outer, 2.08, shell], '#c0c7be', 'metal')
+    box([x, 2.09, front], [outer, .24, .16], palette.ink, 'metal')
+    box([x + outer / 2 - .08, 1.08, front + .054], [.13, .30, .038], palette.ink)
+    box([x, 1.97, front - .22], [cabinWidth - .25, .032, .11], '#fff2d3', 'light')
+
+    // The width and depth of each marked landing square are the surveyed clear turning diameter.
+    const landing = nodes[key.replace('_lift', level ? '_upper' : '_ground')]
+    const span = landing.turnClearance!
+    const centerZ = front + span / 2 + .06
+    for (const side of [-1, 1]) {
+      box([x + side * span / 2, .017, centerZ], [.024, .009, span], '#8e9ba9')
+      box([x, .017, centerZ + side * span / 2], [span, .009, .024], '#8e9ba9')
+    }
   }
   for (const room of mall.rooms.filter(item => item.floor === level)) shop(room)
   return shapes
