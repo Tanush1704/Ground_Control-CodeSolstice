@@ -62,4 +62,15 @@ Remaining research includes provenance and source authentication, evidence persi
 - [x] Add **What if I get lost?** and fixed checkpoint benchmarks. Audit the previous six stranded journeys using unchanged fixtures and evidence.
 - [x] Checkpoint as `v4.0.0` for local review.
 
-Remaining limitations include user-reported landmarks and walking estimates, a finite synthetic graph, and session-local disruption reports. Camera recognition, OCR, real-building positioning, and community reporting remain outside V4.0. The final-stage authentication, persistent mobility profiles, simplified User Mode and separate Judge/Demo Mode requirement above still applies.
+Remaining limitations include user-reported landmarks and walking estimates, a finite synthetic graph, and session-local disruption reports. V4.1 covers camera capture and OCR in the simulation. Real-building positioning and community reporting remain outside V4. The final-stage authentication, persistent mobility profiles, simplified User Mode and separate Judge/Demo Mode requirement above still applies.
+
+
+## V4.1 computer vision and OCR
+
+- [x] Add optional camera capture, file upload, labelled samples and speech feedback. Release the camera stream after capture, cancellation or panel close.
+- [x] Load local English OCR and COCO object detection only when requested. Keep input images and OCR text in browser memory, with no automatic evidence writes.
+- [x] Require visitor confirmation of the landmark and disruption. The existing evidence snapshot carries scanner provenance and expiry, preserves independent simulated inspection sources, and keeps uncertain passages out of verified routes.
+- [x] Demonstrate the elevator outage and an ambiguous image. Evaluate pinned models with fixed samples covering blur, lighting, unrelated signs and possible obstructions.
+- [x] Preserve V4.0 and the earlier versions. Save V4.1 as a local checkpoint.
+
+The scanner handles English notices and selected COCO object labels. It does not evaluate physical clearance, authenticate reports, or establish real-world accessibility. The permanent final-stage requirement above remains in effect.
