@@ -4,9 +4,10 @@ import { OrbitControls } from '@react-three/drei'
 import { OrthographicCamera } from 'three'
 import { Building2, BookOpen, DoorOpen, Utensils, type LucideIcon } from 'lucide-react'
 import { VisitorCamera } from './VisitorCamera'
+import { BuildingGeometry } from './BuildingGeometry'
 import { MallGeometry } from './MallGeometry'
 import { MapLabel, MapOverlay } from './MapLabel'
-import { floorY, positionOf, type CameraMode, type Floor, type SceneFloor } from '../simulation/mall'
+import { floorY, isMall, mall, positionOf, type CameraMode, type Floor, type SceneFloor } from '../simulation/mall'
 
 export type CameraView = 'iso' | 'top'
 export type ViewCommand = { action: 'in' | 'out' | 'reset'; sequence: number }
@@ -14,19 +15,22 @@ export type ViewCommand = { action: 'in' | 'out' | 'reset'; sequence: number }
 function CameraRig({ floor, view, command }: { floor: SceneFloor; view: CameraView; command: ViewCommand }) {
   const { camera, size, controls, invalidate } = useThree()
   const orthographic = camera as OrthographicCamera
+  const fitScale = isMall ? 1 : Math.max(1, mall.width / 36, mall.depth / 26, mall.floors.length / 3)
+  const minZoom = isMall ? 4 : 4 / fitScale
   const fit = useCallback(() => {
     const orbit = controls as { target: { set: (x: number, y: number, z: number) => void }; update: () => void } | null
     if (!orbit) return
-    const centerY = typeof floor === 'number' ? floorY(floor, floor) + .4 : 2.85
+    const centerY = typeof floor === 'number' ? floorY(floor, floor) + .4 : isMall ? 2.85 : floorY(mall.floors.length - 1, 'all') / 2
     const centerZ = floor === 1 ? -1.6 : -.4
-    if (view === 'iso') camera.position.set(28, centerY + 31, centerZ + 43)
-    else camera.position.set(0, centerY + 55, centerZ + .01)
+    if (view === 'iso') camera.position.set(28 * fitScale, centerY + 31 * fitScale, centerZ + 43 * fitScale)
+    else camera.position.set(0, centerY + 55 * fitScale, centerZ + .01)
     orbit.target.set(0, centerY, centerZ)
-    orthographic.zoom = Math.min(size.width / 42, size.height / (floor === 'all' && view === 'iso' ? 30.1 : 27.1))
+    orthographic.zoom = isMall ? Math.min(size.width / 42, size.height / (floor === 'all' && view === 'iso' ? 30.1 : 27.1))
+      : Math.min(size.width / (mall.width * 1.35 + 4), size.height / (mall.depth + (floor === 'all' ? centerY * 1.6 : 0) + 5))
     orthographic.updateProjectionMatrix()
     orbit.update()
     invalidate()
-  }, [camera, controls, floor, view, size.width, size.height, orthographic, invalidate])
+  }, [camera, controls, floor, view, size.width, size.height, orthographic, invalidate, fitScale])
   useLayoutEffect(fit, [fit])
   const lastCommand = useRef(command.sequence)
 
@@ -35,11 +39,11 @@ function CameraRig({ floor, view, command }: { floor: SceneFloor; view: CameraVi
     lastCommand.current = command.sequence
     if (command.action === 'reset') { fit(); return }
     orthographic.zoom *= command.action === 'in' ? 1.19 : 1 / 1.19
-    orthographic.zoom = Math.min(90, Math.max(4, orthographic.zoom))
+    orthographic.zoom = Math.min(90, Math.max(minZoom, orthographic.zoom))
     orthographic.updateProjectionMatrix()
     invalidate()
-  }, [command, fit, orthographic, invalidate])
-  return <OrbitControls makeDefault enableDamping minZoom={4} maxZoom={90} maxPolarAngle={Math.PI * .48} panSpeed={.8} />
+  }, [command, fit, orthographic, invalidate, minZoom])
+  return <OrbitControls makeDefault enableDamping minZoom={minZoom} maxZoom={90} maxPolarAngle={Math.PI * .48} panSpeed={.8} />
 }
 
 function PlaceTag({ id, floor, icon: Icon, label }: { id: string; floor: Floor; icon: LucideIcon; label: string }) {
@@ -72,7 +76,7 @@ function SceneReady({ onReady }: { onReady: (ready: boolean) => void }) {
 
 export function Scene({ floor, mode, view, command, proposed = false, onReady, children }: { floor: SceneFloor; mode: CameraMode; view: CameraView; command: ViewCommand; proposed?: boolean; onReady: (ready: boolean) => void; children?: ReactNode }) {
   const [baseCamera] = useState(() => {
-    const camera = new OrthographicCamera(0, 0, 0, 0, .1, 150)
+    const camera = new OrthographicCamera(0, 0, 0, 0, .1, isMall ? 150 : Math.max(150, mall.width * 3, mall.depth * 3))
     camera.position.set(28, 35, 41)
     camera.lookAt(0, 0, 0)
     return camera
@@ -87,7 +91,7 @@ export function Scene({ floor, mode, view, command, proposed = false, onReady, c
           frameloop="demand"
           camera={baseCamera}
           gl={{ alpha: true, antialias: true }}
-          aria-label="Interactive 3D model of Grandview Mall"
+          aria-label={'Interactive 3D model of ' + mall.name}
         >
           <Suspense fallback={null}>
             <SceneReady onReady={onReady} />
@@ -110,9 +114,9 @@ export function Scene({ floor, mode, view, command, proposed = false, onReady, c
             </>}
             {mode === 'overview' && <CameraRig floor={floor} view={view} command={command} />}
             <VisitorCamera mode={mode} />
-            <MallGeometry floor={floor} proposed={proposed} />
-            {mode === 'overview' && floor === 0 && <PlaceTag id="exit" floor={floor} icon={DoorOpen} label="East exit" />}
-            {mode === 'overview' && floor !== 0 && floor !== 'building' && <>
+            {isMall ? <MallGeometry floor={floor} proposed={proposed} /> : <BuildingGeometry floor={floor} labels={mode === 'overview'} />}
+            {isMall && mode === 'overview' && floor === 0 && <PlaceTag id="exit" floor={floor} icon={DoorOpen} label="East exit" />}
+            {isMall && mode === 'overview' && floor !== 0 && floor !== 'building' && <>
               <PlaceTag id="books" floor={floor} icon={BookOpen} label="Bookshop" />
               <PlaceTag id="food" floor={floor} icon={Utensils} label="Food court" />
             </>}
