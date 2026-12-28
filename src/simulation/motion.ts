@@ -1,11 +1,39 @@
-import { defaultFeatures, nodes, positionOf, type Changes, type Leg, type Position, type SceneFloor } from './mall'
+import { defaultFeatures, nodes, positionOf, type Changes, type Leg, type RestStop, type Position, type SceneFloor } from './mall'
 
 export type PlaybackStatus = 'ready' | 'running' | 'paused' | 'arrived' | 'blocked'
 export type MotionLeg = { edge: Leg; from: number; to: number; exitOnly?: boolean }
-export type Motion = { legs: MotionLeg[]; index: number; progress: number; node: string; previous?: string }
+export type Motion = {
+  legs: MotionLeg[]
+  index: number
+  progress: number
+  node: string
+  previous?: string
+  walked?: number
+  rests?: RestStop[]
+  restIndex?: number
+  restElapsed?: number
+}
 export const atNode = (node: string, previous?: string): Motion => ({ node, legs: [], index: 0, progress: 0, previous })
 export const rawProgress = ({ from, to }: MotionLeg, progress: number) => from + (to - from) * progress
 export const legDistance = ({ edge, from, to }: MotionLeg) => edge.distance * Math.abs(to - from)
+
+export const legWalking = ({ edge, from, to }: MotionLeg) => (edge.walking_distance ?? 0) * Math.abs(to - from)
+export function nextRest(motion: Motion) {
+  return motion.rests?.[motion.restIndex ?? 0]
+}
+export function currentRest(motion: Motion) {
+  const stop = nextRest(motion)
+  return stop?.index === motion.index ? stop : undefined
+}
+
+export function restProgress(motion: Motion, time: number, changes: Changes): Motion {
+  const stop = currentRest(motion)
+  if (!stop || !(changes[stop.feature] ?? defaultFeatures[stop.feature])) return motion
+  const elapsed = (motion.restElapsed ?? 0) + time
+  return elapsed < stop.seconds
+    ? { ...motion, restElapsed: elapsed }
+    : { ...motion, walked: 0, restElapsed: 0, restIndex: (motion.restIndex ?? 0) + 1 }
+}
 
 export function isClosed(edge: Leg, changes: Changes) {
   const feature = edge.elevator || edge.feature
@@ -14,7 +42,7 @@ export function isClosed(edge: Leg, changes: Changes) {
 
 export function handoff(motion: Motion, changes: Changes) {
   const leg = motion.legs[motion.index]
-  if (!leg) return { node: motion.node, prefix: null }
+  if (!leg || currentRest(motion)) return { node: motion.node, prefix: null }
 
   const progress = rawProgress(leg, motion.progress)
   if (progress <= 0.00001) return { node: leg.edge.from, prefix: null }
@@ -30,25 +58,35 @@ export function handoff(motion: Motion, changes: Changes) {
 }
 
 export function advance(motion: Motion, travel: number, changes: Changes): Motion {
-  let { progress, index, node, previous } = motion
-  while (motion.legs[index]) {
+  let { progress, index, node, previous, walked } = motion
+  const stop = nextRest(motion)
+  while (motion.legs[index] && index !== stop?.index) {
     const leg = motion.legs[index]
-    if (isClosed(leg.edge, changes) && !leg.exitOnly) return atNode(node, previous)
+    if (isClosed(leg.edge, changes) && !leg.exitOnly) {
+      const stopped = atNode(node, previous)
+      return walked === undefined ? stopped : { ...stopped, walked }
+    }
     const length = legDistance(leg)
     const remaining = (1 - progress) * length
-    if (travel < remaining) return { ...motion, progress: progress + travel / length, index, node, previous }
+    const portion = travel < remaining ? travel / length : 1 - progress
+    if (walked !== undefined) walked += portion * legWalking(leg)
+    if (travel < remaining) {
+      progress += portion
+      break
+    }
     previous = leg.to ? leg.edge.from : leg.edge.to
     node = exitNode(leg)
     travel -= remaining
     index += 1
     progress = 0
   }
-  return { ...motion, progress, index, node, previous }
+  const next = { ...motion, progress, index, node, previous }
+  return walked === undefined ? next : { ...next, walked }
 }
 
 export function motionPosition(motion: Motion, floor: SceneFloor): Position {
   const leg = motion.legs[motion.index]
-  if (!leg) return positionOf(motion.node, floor)
+  if (!leg || currentRest(motion)) return positionOf(motion.node, floor)
   const from = positionOf(leg.edge.from, floor)
   const to = positionOf(leg.edge.to, floor)
   const fraction = rawProgress(leg, motion.progress)
