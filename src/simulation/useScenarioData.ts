@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Scenario } from './api'
-import { useSimulator } from './store'
+import { evidenceParameters, useSimulator } from './store'
 
 export function useScenarioData<T>(enabled: boolean, load: (settings: Scenario, signal?: AbortSignal) => Promise<T>) {
   const { start, profile, changes, evidenceVersion } = useSimulator(useShallow(state => ({ start: state.start, profile: state.mobility, changes: state.changes, evidenceVersion: state.evidenceVersion })))
@@ -11,7 +11,7 @@ export function useScenarioData<T>(enabled: boolean, load: (settings: Scenario, 
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    load({ start, profile, changes, evidence: useSimulator.getState().evidence ?? undefined }, controller.signal).then(data => {
+    load({ start, profile, changes, ...evidenceParameters(useSimulator.getState()) }, controller.signal).then(data => {
       if (!controller.signal.aborted) setAnswer({ key, data })
     }).catch(() => {
       if (!controller.signal.aborted) setAnswer({ key, data: null })
