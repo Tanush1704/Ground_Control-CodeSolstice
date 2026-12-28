@@ -1,3 +1,4 @@
+import { palette } from '../palette'
 import { mall, type Position, type Room } from './mall'
 
 export type Shape = {
@@ -7,44 +8,57 @@ export type Shape = {
   color: string
   rotation?: number
   wall?: boolean
+  finish?: 'glass' | 'metal' | 'light' | 'stone'
 }
 
 export function makeFloor(level: number) {
   const shapes: Shape[] = []
-  const box = (at: Position, size: Position, color: string, rotation = 0) => shapes.push({ kind: 'box', at, size, color, rotation })
+  const box = (at: Position, size: Position, color: string, finish?: Shape['finish']) => shapes.push({ kind: 'box', at, size, color, finish })
   const round = (at: Position, size: Position, color: string) => shapes.push({ kind: 'round', at, size, color })
   const leaf = (at: Position, size: Position, color: string) => shapes.push({ kind: 'leaves', at, size, color })
   const floor = (x: number, z: number, w: number, d: number) => {
-    box([x, -.29, z], [w, .53, d], '#e0e5dc')
-    box([x, -.026, z], [w, .052, d], '#f1f0e7')
-    for (let col = Math.ceil(x - w / 2 + .05); col < x + w / 2 - .05; col += 1.25) {
-      box([col, .003, z], [.016, .006, d - .02], '#e2e3d9')
-    }
-    for (let row = Math.ceil(z - d / 2 + .08); row < z + d / 2 - .08; row += 1.25) {
-      box([x, .004, row], [w - .02, .006, .016], '#e2e3d9')
-    }
+    box([x, -.31, z], [w, .47, d], '#a7b3aa')
+    box([x, -.058, z], [w, .072, d], '#526761')
+    box([x, -.012, z], [w, .024, d], '#e0dfd4', 'stone')
   }
   const wall = (x: number, z: number, w: number, d: number, height = 2.1) => {
-    shapes.push({ kind: 'box', at: [x, height / 2, z], size: [w, height, d], color: '#f8f9f2', wall: true })
-    box([x, height + .02, z], [w + .015, .07, d + .015], '#d0d9cf')
+    shapes.push({ kind: 'box', at: [x, height / 2, z], size: [w, height, d], color: '#eeeee6', wall: true })
+    box([x, height + .02, z], [w + .015, .07, d + .015], '#d2d8cd')
   }
   const rail = (x: number, z: number, length: number, alongX: boolean) => {
-    box([x, .53, z], [alongX ? length : .075, .8, alongX ? .075 : length], '#b7cfc0')
-    box([x, .99, z], [alongX ? length : .095, .075, alongX ? .095 : length], '#637b6a')
-    for (let a = -length / 2 + .1; a < length / 2; a += 1.1) {
-      box([x + (alongX ? a : 0), .5, z + (alongX ? 0 : a)], [.08, 1, .08], '#8ca696')
+    const size = (span: number, height: number, depth: number): Position => alongX ? [span, height, depth] : [depth, height, span]
+    const panels = Math.ceil(length / 1.45)
+    const spacing = length / panels
+    box([x, 1.02, z], size(length, .055, .076), palette.ink, 'metal')
+    box([x, .08, z], size(length, .08, .071), '#84988d', 'metal')
+    for (let i = 0; i <= panels; i++) {
+      const offset = -length / 2 + i * spacing
+      box([x + (alongX ? offset : 0), .53, z + (alongX ? 0 : offset)], [.045, 1.02, .045], '#758a81', 'metal')
+      if (i === panels) break
+      const px = x + (alongX ? offset + spacing / 2 : 0)
+      const pz = z + (alongX ? 0 : offset + spacing / 2)
+      box([px, .54, pz], size(spacing - .055, .9, .022), '#c2dfd9', 'glass')
+      box([px, .65, pz], size(spacing - .065, .025, .028), '#e4f5ee', 'glass')
     }
   }
   const plant = (x: number, z: number, scale = 1) => {
-    round([x, .23 * scale, z], [.66 * scale, .45 * scale, .66 * scale], '#bbad94')
-    round([x, .53 * scale, z], [.1 * scale, .63 * scale, .1 * scale], '#877459')
-    leaf([x, .89 * scale, z], [.95 * scale, 1.02 * scale, .91 * scale], '#789668')
-    leaf([x + .17 * scale, 1.12 * scale, z - .09 * scale], [.54 * scale, .66 * scale, .55 * scale], '#9fb17d')
+    round([x, .21 * scale, z], [.65 * scale, .42 * scale, .65 * scale], '#ae9f87')
+    round([x, .402 * scale, z], [.61 * scale, .04 * scale, .61 * scale], '#6d5d4a')
+    round([x, .62 * scale, z], [.075 * scale, .7 * scale, .075 * scale], '#86674f')
+    const canopy = [
+      [0, 1.08, 0, .62, '#416a52'], [-.21, .94, .08, .47, '#69845b'],
+      [.18, 1.28, -.13, .47, '#88a670'], [.26, 1.01, .17, .43, '#577e60'],
+      [-.16, 1.29, -.17, .46, '#6b8e61'], [.04, 1.46, .011, .40, '#9ab680'],
+    ] as const
+    for (const [dx, y, dz, width, color] of canopy) leaf([x + dx * scale, y * scale, z + dz * scale], [width * scale, width * .92 * scale, width * scale], color)
   }
   const bench = (x: number, z: number) => {
-    box([x, .41, z], [1.65, .16, .62], '#b3906d')
-    box([x - .56, .19, z], [.14, .38, .52], '#73847a')
-    box([x + .56, .19, z], [.14, .38, .52], '#73847a')
+    for (const dz of [-.215, -.07, .07, .215]) box([x, .43, z + dz], [1.64, .065, .124], '#b68a61')
+    for (const dx of [-.56, .56]) {
+      box([x + dx, .19, z], [.13, .38, .48], palette.ink, 'metal')
+      box([x + dx, .59, z + .235], [.07, .31, .05], palette.ink, 'metal')
+    }
+    box([x, .66, z + .235], [1.59, .115, .065], '#bf9468')
   }
   const table = (x: number, z: number, color: string) => {
     round([x, .61, z], [.91, .11, .91], '#f5efe1')
@@ -68,11 +82,19 @@ export function makeFloor(level: number) {
     for (const [from, to] of [[left, door - doorWidth / 2], [door + doorWidth / 2, right]]) {
       if (to - from < .08) continue
       const midpoint = (from + to) / 2
-      shapes.push({ kind: 'box', at: [midpoint, .51, front], size: [to - from, 1.02, .11], color: theme === 'cinema' ? '#ada3c4' : '#b6cac2', wall: true })
-      box([midpoint, 1.05, front], [to - from, .09, .17], '#eaf0e9')
-      box([midpoint, .085, front], [to - from, .13, .16], '#8b9d90')
+      const solid = theme === 'cinema' || theme === 'washroom' || theme === 'lounge'
+      const span = to - from
+      shapes.push({ kind: 'box', at: [midpoint, .71, front], size: [span, 1.42, .11], color: solid ? '#ada3b9' : '#c3ded8', wall: true, finish: solid ? undefined : 'glass' })
+      box([midpoint, .085, front], [span, .13, .16], '#657d73', 'metal')
+      box([midpoint, 1.43, front], [span, .075, .16], palette.ink, 'metal')
+      for (const edge of [from + .035, midpoint, to - .035]) box([edge, .72, front], [.047, 1.42, .14], '#6e857c', 'metal')
     }
-    box([door, .046, front], [doorWidth, .045, .36], '#a4b4a5')
+    box([door, .039, front], [doorWidth, .023, .36], '#afbcac')
+    const signWidth = Math.min(w - .3, Math.max(2.5, doorWidth + 1.2))
+    const signX = Math.max(left + signWidth / 2 + .1, Math.min(right - signWidth / 2 - .1, door))
+    box([signX, 1.94, front], [signWidth, .42, .14], palette.ink)
+    box([signX, 1.69, front], [signWidth - .15, .023, .085], '#fff2d3', 'light')
+    box([x, 2.08, back + (entry === 'north' ? -.16 : .16)], [w * .72, .035, .075], '#fff2d3', 'light')
     if (theme === 'food') {
       for (let dx = left + 1.5; dx < right - .9; dx += 2.35) {
         table(dx, z + (entry === 'north' ? .3 : -.1), '#ae8269')
@@ -114,13 +136,14 @@ export function makeFloor(level: number) {
 
   if (level === 0) {
     floor(0, 0, mall.width, mall.depth)
-    box([0, -.53, .02], [32.45, .19, 22.45], '#c3d0c2')
-    box([0, -.68, .02], [33.05, .14, 23.05], '#e1e7db')
+    box([0, -.53, .02], [32.45, .19, 22.45], palette.ink)
+    box([0, -.68, .02], [33.05, .14, 23.05], '#a6b6a8')
     box([-5, -.2, 11.45], [4.25, .34, 1.32], '#dce4d8')
     for (const x of [-7.04, -2.96]) {
       box([x, 1.02, 9.88], [.14, 2.05, .17], '#6d8d78')
     }
-    box([-5, 2.02, 9.88], [4.24, .16, .42], '#789985')
+    box([-5, 2.09, 9.88], [4.24, .35, .42], palette.ink)
+    box([-5, 1.90, 9.88], [3.94, .04, .16], '#fff2d3', 'light')
     box([-5, .03, 9.65], [3.65, .055, .72], '#adbdae')
     rail(-11.5, 10.6, 7.3, true)
     rail(.6, 10.6, 4.9, true)
@@ -129,7 +152,8 @@ export function makeFloor(level: number) {
     bench(-12.9, 8.38)
     bench(-10.64, 7.31)
     bench(.35, 7.92)
-    box([13.8, .044, 4.56], [1.48, .08, 2.7], '#98ad9b')
+    box([13.8, .044, 4.56], [1.48, .08, 2.7], '#8c9d6f')
+    for (const x of [13.08, 14.52]) box([x, .094, 4.56], [.045, .015, 2.7], palette.lime)
     for (let i = 0; i < 7; i++) box([13.8, .089, 3.5 + i * .33], [1.43, .013, .035], '#ccd8c8')
     for (let i = 0; i < 4; i++) box([11.3 + i * .55, .045 + i * .024, 5.35], [.55, .09 + i * .048, .65], '#b7b8ab')
   } else {
@@ -162,17 +186,26 @@ export function makeFloor(level: number) {
     box([15.5, .96, z], [.15, 1.92, .15], '#769485')
   }
   box([15.5, 1.96, -1], [.22, .14, 2.39], '#769485')
-  box([15.39, 1.96, -1], [.055, .25, .85], '#538268')
+  box([15.39, 1.96, -1], [.055, .36, 1.74], palette.ink)
   box([15.49, .018, -1], [.9, .036, 2], '#c2d7c4')
 
   for (const x of [-11, 11]) {
     box([x, .021, -1.185], [1.72, .05, .27], '#bfd3c2')
-    box([x - .91, 1.04, -1.99], [.13, 2.08, 1.36], '#769485')
-    box([x + .91, 1.04, -1.99], [.13, 2.08, 1.36], '#769485')
-    box([x, 1.04, -2.65], [1.93, 2.08, .16], '#b4c8b9')
-    box([x, 2.08, -1.28], [1.97, .15, .16], '#789687')
-    box([x + .72, 1.35, -1.29], [.22, .34, .055], '#3d6f58')
+    box([x - .91, 1.04, -1.99], [.13, 2.08, 1.36], '#9dacaa', 'metal')
+    box([x + .91, 1.04, -1.99], [.13, 2.08, 1.36], '#9dacaa', 'metal')
+    box([x, 1.04, -2.65], [1.93, 2.08, .16], '#c0c7be', 'metal')
+    box([x, 2.09, -1.28], [1.97, .24, .16], palette.ink, 'metal')
+    box([x + .94, 1.08, -1.24], [.17, .30, .055], palette.ink)
+    box([x + .94, 1.11, -1.204], [.068, .076, .018], '#def2bc', 'light')
+    box([x, 1.97, -1.52], [1.4, .032, .11], '#fff2d3', 'light')
   }
   for (const room of mall.rooms.filter(item => item.floor === level)) shop(room)
   return shapes
+}
+
+// Door panels are cosmetic. Give the avatar clearance while crossing or clearing the sill.
+export function liftDoorOffset(lateral: number, z: number, atLanding: boolean, online: boolean, clearing: boolean) {
+  const nearby = atLanding && Math.abs(lateral) < .86 && Math.abs(z + 1.32) < 1.1
+  const immediate = nearby && z < -1.08 && Math.abs(z + 1.32) < .53
+  return { displacement: nearby && (online || immediate || clearing) ? 1.18 : .41, immediate }
 }
