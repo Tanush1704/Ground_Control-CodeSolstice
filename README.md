@@ -1,6 +1,6 @@
-# AccessLens
+# GroundControl
 
-AccessLens is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
+GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ Start Vite in a separate terminal.
 npm run dev
 ```
 
-Open [AccessLens](http://127.0.0.1:5173). Vite proxies simulation requests to FastAPI on port 8000. The [OpenAPI console](http://127.0.0.1:8000/docs) describes the route and analysis endpoints.
+Open [GroundControl](http://127.0.0.1:5173). Vite proxies simulation requests to FastAPI on port 8000. The [OpenAPI console](http://127.0.0.1:8000/docs) describes the route and analysis endpoints.
 
 ```sh
 npm run build

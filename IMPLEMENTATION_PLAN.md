@@ -1,4 +1,4 @@
-# AccessLens implementation plan
+# GroundControl implementation plan
 
 1. [x] Initialize React and Vite. Render a procedural two-floor mall from shared layout data and verify floor and camera controls.
 2. [x] Define the navigation graph in JSON. Implement and test NetworkX Dijkstra and A* routing in FastAPI.

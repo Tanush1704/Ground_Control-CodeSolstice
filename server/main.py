@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 from .routing import FEATURES, NODES, Profile, analysis, heatmap, route_pair
 
-app = FastAPI(title="AccessLens Simulation API", version="0.1.0")
+app = FastAPI(title="GroundControl Simulation API", version="0.1.0")
 
 
 class Scenario(BaseModel):

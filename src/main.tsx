@@ -91,9 +91,9 @@ function App() {
     <>
       <header className="app-header">
         <div className="header-inner">
-          <a href="./" className="brand" aria-label="AccessLens home" onClick={event => { event.preventDefault(); setMode('navigation') }}>
+          <a href="./" className="brand" aria-label="GroundControl home" onClick={event => { event.preventDefault(); setMode('navigation') }}>
             <span className="brand-mark"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2.75 8.1 4.65v9.2L12 21.25 3.9 16.6V7.4L12 2.75Z" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round"/><path d="m4.1 7.5 7.9 4.6 7.9-4.6M12 12.15v8.85M8.1 5.05l8 4.6v4" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
-            <span>Access<span>Lens</span><small>Accessibility digital twin</small></span>
+            <span>Ground<span>Control</span><small>Accessibility digital twin</small></span>
           </a>
           <nav className="mode-nav" aria-label="Application mode">
             <button aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Navigation Simulator</span></button>
@@ -130,7 +130,7 @@ function App() {
           </div>
         </div>
         <footer className="app-footer">
-          <span><span className="footer-dot" /> AccessLens simulation</span>
+          <span><span className="footer-dot" /> GroundControl simulation</span>
           <span><CircleHelp size={13} /> Synthetic layout and assumptions for demonstration only</span>
         </footer>
       </main>
