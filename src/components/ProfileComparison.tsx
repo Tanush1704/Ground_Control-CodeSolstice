@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ChartNoAxesCombined, ChevronDown, CircleAlert, MapPin, Play, Route, Waypoints } from 'lucide-react'
+import { Armchair, ArrowRight, ChartNoAxesCombined, ChevronDown, CircleAlert, MapPin, Play, Route, Waypoints } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { getComparison, type Comparison } from '../simulation/api'
-import { destinations, nodes, type Profile } from '../simulation/mall'
+import { destinations, duration, featureById, nodes, type Profile } from '../simulation/mall'
 import { configured, profileById, profiles } from '../simulation/mobility'
 import { useSimulator } from '../simulation/store'
 
@@ -13,6 +13,7 @@ function Result({ result, profile, showRoute, showHeatmap }: {
 }) {
   const { routes, analysis, heatmap } = result
   const { current, baseline, comparison } = analysis
+  const itinerary = routes.accessible
   const findings = routes.exclusions ?? []
   const reachable = routes.accessible !== null
   const liftNames = new Set(routes.accessible?.legs.map(leg => leg.elevator).filter(Boolean))
@@ -25,9 +26,14 @@ function Result({ result, profile, showRoute, showHeatmap }: {
     </p>
     <p className="mobility-hint">{routes.explanation}</p>
     <dl className="profile-metrics">
+      <div><dt>Estimated journey</dt><dd>{itinerary?.duration_seconds === undefined ? '—' : duration(itinerary.duration_seconds)}</dd></div>
+      <div><dt>Scheduled rests</dt><dd>{itinerary ? itinerary.rests?.length || 'None' : '—'}</dd></div>
       <div><dt>Reachable destinations</dt><dd>{current.reachable} / {current.total}</dd></div>
       <div><dt>Infrastructure impact</dt><dd>{baseline.reachable} → {current.reachable} ({comparison.reachability_change_pp > 0 ? '+' : ''}{comparison.reachability_change_pp} pp)</dd></div>
     </dl>
+    {!!itinerary?.rests?.length && <p className="mobility-hint rest-comparison"><Armchair size={13} />
+      {itinerary.rests.map(stop => featureById[stop.feature].label).join(' → ')}
+    </p>}
     {comparison.newly_accessible.length > 0 && <p className="mobility-hint">Newly reachable · {comparison.newly_accessible.map(id => nodes[id].label).join(', ')}</p>}
     <div className="profile-destination-states" aria-label="Heatmap by destination">
       {destinations.map(({ id, label }) => {
@@ -48,12 +54,15 @@ function Result({ result, profile, showRoute, showHeatmap }: {
 }
 
 export function ProfileComparison({ explore }: { explore: (profile: Profile, layer: 'route' | 'heatmap' | 'play') => void }) {
-  const { start, end, profile, mobility, changes, edits } = useSimulator(useShallow(state => ({
+  const { start, end, profile, mobility, changes, edits, enduranceDemoProfile } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, profile: state.profile, mobility: state.mobility, changes: state.changes, edits: state.edits,
+    enduranceDemoProfile: state.enduranceDemoProfile,
   })))
-  const [comparisonProfile, setComparisonProfile] = useState<Profile>(profile === 'powered' ? 'wheelchair' : 'powered')
+  const [comparisonProfile, setComparisonProfile] = useState<Profile>(mobility.endurance.max_distance !== null && profile !== 'pedestrian' ? 'pedestrian' : profile === 'powered' ? 'wheelchair' : 'powered')
   const other = profile === comparisonProfile ? (profile === 'powered' ? 'wheelchair' : 'powered') : comparisonProfile
-  const alternative = useMemo(() => configured(other, edits), [other, edits])
+  const alternative = useMemo(() => enduranceDemoProfile?.preset === other
+    ? enduranceDemoProfile
+    : configured(other, edits), [other, edits, enduranceDemoProfile])
   const [retries, setRetries] = useState(0)
   const [answer, setAnswer] = useState<{ key: string; scenarios: [Comparison, Comparison] | null }>()
   const key = JSON.stringify([start, end, mobility, alternative, changes, retries])
