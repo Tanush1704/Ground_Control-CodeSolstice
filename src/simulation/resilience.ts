@@ -1,3 +1,4 @@
+import type { RouteEvidence } from './evidence'
 import { defaultFeatures, type Changes, type Leg, type Route } from './mall'
 import { currentRest, handoff, legDistance, legWalking, rawProgress, type Motion } from './motion'
 
@@ -12,6 +13,7 @@ export type FailureCheck = {
   waypoint: string
   walking_since_rest: number
   recovery_distance: number | null
+  recovery_evidence?: RouteEvidence | null
   additional_distance: number | null
   recovery_nodes: string[] | null
   recovery_features: string[]
