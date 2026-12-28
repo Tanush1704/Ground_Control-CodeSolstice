@@ -48,7 +48,7 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal): Pr
   return response.json()
 }
 
-export const getRoutes = (data: Scenario & { end: string; previous?: string }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
+export const getRoutes = (data: Scenario & { end: string; previous?: string; walked?: number }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
 
@@ -56,6 +56,7 @@ export type HeatStatus = 'reachable' | 'limited' | 'unreachable' | 'unknown'
 export type HeatmapResult = {
   nodes: Record<string, HeatStatus>
   links: { from: string; to: string; status: HeatStatus }[]
+  endurance_active?: boolean
   criteria: { detour_metres: number; detour_percent: number }
 }
 export const getHeatmap = (data: Scenario, signal?: AbortSignal) => post<HeatmapResult>('heatmap', data, signal)
