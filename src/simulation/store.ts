@@ -1,10 +1,18 @@
 import { create } from 'zustand'
-import { getRoutes } from './api'
-import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type RoutePair } from './mall'
+import { getFallbacks, getRoutes } from './api'
+import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type Route, type RoutePair } from './mall'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
-import { advance, atNode, currentRest, handoff, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
+import { advance, atNode, currentRest, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
 
-type Request = { node: string; previous?: string; walked?: number; prefix: MotionLeg | null; status: PlaybackStatus; event: string | null }
+import {
+  changedFixtures, disruptionEffect, remainingDistance, remainingItinerary, segmentPosition,
+  type Disruption, type Segment, type Strategy,
+} from './resilience'
+
+type Request = {
+  node: string; previous?: string; walked?: number; segment?: Segment; status: PlaybackStatus; event: string | null
+  incident?: { features: string[]; original: Route; distance: number }
+}
 type Simulator = {
   start: string
   end: string
@@ -20,12 +28,19 @@ type Simulator = {
   notice: string | null
   approachDistance: number
   approachSeconds: number
+  strategy: Strategy
+  disruption: Disruption | null
+  assessmentOffset: number
+  preview: { nodes: string[]; label: string } | null
+  setStrategy: (strategy: Strategy) => void
+  setPreview: (preview: Simulator['preview']) => void
   status: PlaybackStatus
   speed: number
   motion: Motion
   select: (settings: Partial<Pick<Simulator, 'start' | 'end' | 'profile'>>) => void
   scenario: () => void
   enduranceScenario: () => void
+  resilienceScenario: () => void
   updateProfile: (profile: Mobility) => void
   restoreProfile: () => void
   activateProfile: (profile: Profile, play?: boolean) => void
@@ -39,42 +54,55 @@ type Simulator = {
 }
 
 const demo = { ...mall.demo, profile: mall.demo.profile as Profile }
-const newPlan = (node: string): Request => ({ node, prefix: null, status: 'ready', event: null })
+const newPlan = (node: string): Request => ({ node, status: 'ready', event: null })
 
 export const useSimulator = create<Simulator>((set, get) => {
   let controller: AbortController | undefined
+  let refresh: AbortController | undefined
   const edits = loadProfileEdits()
   let pending: Request = newPlan(demo.start)
 
   function calculate(request: Request) {
     pending = request
     controller?.abort()
+    refresh?.abort()
+    refresh = undefined
     const current = new AbortController()
     controller = current
-    const { mobility, end, changes } = get()
-    set({ loading: true, error: null, routes: null })
-    void getRoutes({ start: request.node, previous: request.previous, walked: request.walked, end, profile: mobility, changes }, current.signal).then(routes => {
+    const { mobility, end, changes, strategy } = get()
+    set({ loading: true, error: null, routes: null, preview: null })
+    void getRoutes({ start: request.node, previous: request.previous, walked: request.walked, segment: request.segment,
+      end, profile: mobility, changes, strategy }, current.signal).then(routes => {
       if (current.signal.aborted) return
-      const legs = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
-      if (request.prefix) legs.unshift(request.prefix)
+      const prefix = routes.recovery_prefix
+      const legs: MotionLeg[] = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
+      if (prefix) legs.unshift(prefix)
       const status = plannedStatus(request.status, Boolean(routes.accessible), legs)
       const motion = get().motion
-      const at = request.prefix ? atNode(motion.node, motion.previous) : atNode(request.node, request.previous)
-      const rests = (routes.accessible?.rests ?? []).map(stop => request.prefix ? { ...stop, index: stop.index + 1 } : stop)
+      const at = atNode(motion.node, motion.previous)
+      const rests = (routes.accessible?.rests ?? []).map(stop => prefix ? { ...stop, index: stop.index + 1 } : stop)
       const continuingRest = rests[0]?.index === 0 && rests[0].feature === currentRest(motion)?.feature
-      const approachSeconds = request.prefix
-        ? request.prefix.edge.elevator
-          ? elevatorSeconds * Math.abs(request.prefix.to - request.prefix.from)
-          : legWalking(request.prefix) / mobility.endurance.speed
+      const approachDistance = prefix ? legDistance(prefix) : 0
+      const approachSeconds = prefix
+        ? prefix.edge.elevator
+          ? elevatorSeconds * Math.abs(prefix.to - prefix.from)
+          : legWalking(prefix) / mobility.endurance.speed
         : 0
-      const egress = request.prefix?.exitOnly
-        ? (request.prefix.edge.elevator ? ' The occupied elevator clears to the nearest landing.' : ' The visitor clears to their side of the barrier.')
+      const egress = prefix?.exitOnly
+        ? (prefix.edge.elevator ? ' The occupied elevator clears to the nearest landing.' : ' The visitor clears to their side of the barrier.')
         : ''
+      const disruption = request.incident ? {
+        features: request.incident.features,
+        original: request.incident.original,
+        status: routes.accessible ? 'rerouted' as const : 'blocked' as const,
+        additional: routes.accessible ? Math.round((routes.accessible.distance + approachDistance - request.incident.distance) * 10) / 10 : null,
+      } : null
       const outcome = routes.explanation || 'No accessible route available.'
       set({
-        routes, status, loading: false, approachDistance: request.prefix ? legDistance(request.prefix) : 0,
+        routes, status, loading: false, approachDistance, disruption, assessmentOffset: Number(Boolean(prefix)),
         approachSeconds: approachSeconds - (continuingRest ? motion.restElapsed ?? 0 : 0),
-        motion: { ...at, legs, rests, walked: motion.walked ?? 0, restElapsed: continuingRest ? motion.restElapsed : 0 },
+        motion: { ...at, legs, rests, walked: motion.walked ?? 0, restElapsed: continuingRest ? motion.restElapsed : 0,
+          strandedSegment: request.segment && !prefix ? request.segment : undefined },
         notice: request.event ? request.event + egress + ' ' + outcome : null,
       })
     }).catch(() => {
@@ -84,20 +112,45 @@ export const useSimulator = create<Simulator>((set, get) => {
   }
 
   function setInfrastructure(changes: Changes, event: string) {
-    const { motion, status } = get()
-    set({ changes })
-    const location = handoff(motion, changes)
-    const edge = location.prefix
-    const previous = edge ? (edge.to ? edge.edge.from : edge.edge.to) : motion.previous
-    const walked = get().mobility.endurance.max_distance === null
-      ? undefined
-      : (motion.walked ?? 0) + (edge ? legWalking(edge) : 0)
-    calculate({ ...location, previous, walked, status, event })
+    const { motion, status, routes, mobility, start, assessmentOffset, loading } = get()
+    const changed = changedFixtures(get().changes, changes)
+    const reopened = changed.some(id => changes[id] ?? defaultFeatures[id])
+    set({ changes, preview: null })
+    const inProgress = status !== 'blocked' && (status !== 'ready' || motion.node !== start || Boolean(motion.previous))
+    if (!loading && inProgress && routes?.accessible) {
+      const effect = disruptionEffect(motion, changed, routes.resilience, assessmentOffset)
+      if (effect !== 'primary') {
+        set({ notice: event + ' The remaining route is unchanged.' })
+        if (effect === 'fallback' || reopened || refresh) reassess(motion, changes, event)
+        return
+      }
+    }
+    const incident = routes?.accessible && changed.length ? {
+      features: changed, original: routes.accessible, distance: remainingDistance(motion),
+    } : undefined
+    calculate({ node: motion.node, previous: motion.previous, walked: mobility.endurance.max_distance === null ? undefined : motion.walked,
+      segment: segmentPosition(motion), status, event, incident })
+  }
+
+  function reassess(motion: Motion, changes: Changes, event: string) {
+    refresh?.abort()
+    const current = new AbortController()
+    refresh = current
+    const { mobility, strategy, end } = get()
+    const { offset, ...itinerary } = remainingItinerary(motion, changes)
+    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility }, current.signal).then(assessment => {
+      if (current.signal.aborted) return
+      const { routes } = get()
+      if (routes) set({ routes: { ...routes, resilience: assessment }, assessmentOffset: offset,
+        notice: event + (assessment ? ' Fallbacks reassessed. The remaining route is unchanged.' : ' Fallback report unavailable. The remaining route is unchanged.') })
+    }).catch(() => {
+      if (!current.signal.aborted) set({ notice: event + ' Fallback report unavailable. The remaining route is unchanged.' })
+    }).finally(() => { if (refresh === current) refresh = undefined })
   }
 
   function reset(playback: PlaybackStatus = 'ready') {
     const { start } = get()
-    set({ motion: atNode(start), status: 'ready', notice: null })
+    set({ motion: atNode(start), status: 'ready', notice: null, disruption: null })
     calculate({ ...newPlan(start), status: playback })
   }
 
@@ -114,6 +167,18 @@ export const useSimulator = create<Simulator>((set, get) => {
     notice: null,
     approachDistance: 0,
     approachSeconds: 0,
+    strategy: 'balanced',
+    disruption: null,
+    assessmentOffset: 0,
+    preview: null,
+    setPreview: preview => set({ preview }),
+    setStrategy: strategy => {
+      const { motion, status, mobility } = get()
+      set({ strategy })
+      if (status === 'ready') reset()
+      else calculate({ node: motion.node, previous: motion.previous, segment: segmentPosition(motion),
+        walked: mobility.endurance.max_distance === null ? undefined : motion.walked, status, event: null })
+    },
     status: 'ready',
     speed: 1,
     motion: atNode(demo.start),
@@ -123,7 +188,7 @@ export const useSimulator = create<Simulator>((set, get) => {
       reset()
     },
     scenario: () => {
-      set({ ...demo, mobility: configured(demo.profile), demoProfile: true, enduranceDemoProfile: null, changes: {}, speed: 1 })
+      set({ ...demo, strategy: 'balanced', mobility: configured(demo.profile), demoProfile: true, enduranceDemoProfile: null, changes: {}, speed: 1 })
       reset()
     },
     enduranceScenario: () => {
@@ -131,7 +196,16 @@ export const useSimulator = create<Simulator>((set, get) => {
       const preset = profile as Profile
       const defaults = configured(preset)
       const mobility = { ...defaults, endurance: { ...defaults.endurance, max_distance: maxDistance } }
-      set({ start, end, profile: preset, mobility, enduranceDemoProfile: mobility, demoProfile: true, changes: {}, speed: 1 })
+      set({ start, end, profile: preset, strategy: 'balanced', mobility, enduranceDemoProfile: mobility, demoProfile: true, changes: {}, speed: 1 })
+      reset()
+    },
+    resilienceScenario: () => {
+      const { start, end, profile, maxDistance, changes } = mall.resilienceDemo
+      const preset = profile as Profile
+      const defaults = configured(preset)
+      const mobility = { ...defaults, endurance: { ...defaults.endurance, max_distance: maxDistance } }
+      set({ start, end, profile: preset, mobility, enduranceDemoProfile: mobility, demoProfile: true, changes,
+        strategy: 'resilient', speed: 4 })
       reset()
     },
     updateProfile: mobility => {
