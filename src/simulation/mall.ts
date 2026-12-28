@@ -1,3 +1,4 @@
+import { activeBuilding } from './building'
 import data from '../../data/mall.json'
 import type { MotionLeg } from './motion'
 import type { EvidenceState, RouteEvidence } from './evidence'
@@ -5,7 +6,7 @@ import type { Assessment } from './resilience'
 
 export { profiles } from './mobility'
 export type { Profile } from './mobility'
-export type Floor = 'all' | 0 | 1
+export type Floor = 'all' | number
 export type SceneFloor = Floor | 'building'
 export type CameraMode = 'overview' | 'follow' | 'first'
 export const showsFloor = (floor: SceneFloor, level: number) => typeof floor !== 'number' || floor === level
@@ -20,10 +21,11 @@ export type Decision = { name: string; code: string; detail: string; feature_id?
 export type RoutePair = { conventional: Route | null; accessible: Route | null; explanation: string | null; exclusions?: Decision[]; resilience?: Assessment | null; recovery_prefix?: MotionLeg | null; uncertain_alternative?: Route | null }
 export type Changes = Record<string, boolean>
 
-export const mall = data
-export const nodes: Record<string, MallNode> = Object.fromEntries(data.nodes.map(node => [node.id, node]))
-export const destinations = data.nodes.filter(node => node.destination) as MallNode[]
-export const features: Feature[] = data.features
+export const isMall = !activeBuilding
+export const mall = activeBuilding?.layout ?? data
+export const nodes: Record<string, MallNode> = Object.fromEntries(mall.nodes.map(node => [node.id, node]))
+export const destinations = mall.nodes.filter(node => node.destination) as MallNode[]
+export const features: Feature[] = mall.features
 export const featureById = Object.fromEntries(features.map(feature => [feature.id, feature]))
 export const elevatorSeconds = mall.elevatorSeconds
 export function duration(seconds: number) {
