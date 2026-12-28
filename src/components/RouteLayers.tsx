@@ -6,8 +6,8 @@ import { Group } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { MapLabel } from './MapLabel'
 import type { Metrics } from '../simulation/api'
-import { defaultFeatures, features, mall, nodes, positionOf, type Floor, type Position, type Route } from '../simulation/mall'
-import { rawProgress } from '../simulation/motion'
+import { defaultFeatures, features, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
+import { legVector, motionFloor, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
 const profileIcons = { pedestrian: Footprints, elderly: PersonStanding, wheelchair: Accessibility }
@@ -21,11 +21,11 @@ function Dot({ position, color }: { position: Position; color: string }) {
   )
 }
 
-function Path({ route, floor, accessible }: { route: Route; floor: Floor; accessible: boolean }) {
+function Path({ route, floor, accessible }: { route: Route; floor: SceneFloor; accessible: boolean }) {
   const parts: Position[][] = []
   let part: Position[] = []
   route.nodes.forEach((id, index) => {
-    if (floor !== 'all' && nodes[id].floor !== floor) {
+    if (!showsFloor(floor, nodes[id].floor)) {
       if (part.length) parts.push(part)
       part = []
       return
@@ -47,14 +47,14 @@ function Path({ route, floor, accessible }: { route: Route; floor: Floor; access
   ))
 }
 
-function Anchors({ floor }: { floor: Floor }) {
+function Anchors({ floor }: { floor: SceneFloor }) {
   const { start, end } = useSimulator(useShallow(state => ({ start: state.start, end: state.end })))
   return (
     <>
       {[start, end].map((id, index) => {
         if (id === start && index === 1) return null
         const node = nodes[id]
-        if (floor !== 'all' && floor !== node.floor) return null
+        if (!showsFloor(floor, node.floor)) return null
         const Icon = !index ? MapPin : node.kind === 'exit' ? DoorOpen : Flag
         const [x, y, z] = positionOf(id, floor, .24)
         return (
@@ -70,7 +70,7 @@ function Anchors({ floor }: { floor: Floor }) {
   )
 }
 
-function LiftTags({ floor }: { floor: Floor }) {
+function LiftTags({ floor }: { floor: SceneFloor }) {
   const changes = useSimulator(state => state.changes)
   const shown = floor === 0 ? 'ground' : 'upper'
   return (['west', 'east'] as const).map(side => {
@@ -84,21 +84,21 @@ function LiftTags({ floor }: { floor: Floor }) {
   })
 }
 
-export function Barriers({ floor }: { floor: Floor }) {
+export function Barriers({ floor }: { floor: SceneFloor }) {
   const changes = useSimulator(state => state.changes)
   return mall.edges.map(edge => {
     const featureId = 'feature' in edge ? edge.feature : undefined
     if (!featureId || featureId === 'proposed_ramp' || (changes[featureId] ?? defaultFeatures[featureId])) return null
     const a = nodes[edge.from], b = nodes[edge.to]
-    if (floor !== 'all' && a.floor !== floor && b.floor !== floor) return null
+    if (!showsFloor(floor, a.floor) && !showsFloor(floor, b.floor)) return null
     const from = positionOf(edge.from, floor, .18), to = positionOf(edge.to, floor, .18)
     const vertical = a.floor !== b.floor
     const anchor = vertical ? (floor === 0 ? from : to) : from.map((value, i) => (value + to[i]) / 2) as Position
     const label = features.find(feature => feature.id === featureId)!.label
     const radians = Math.atan2(b.x - a.x, b.z - a.z)
-    const stops = vertical ? (floor === 'all' ? [from, to] : [anchor]) : [anchor]
+    const stops = vertical ? [] : [anchor]
     return (
-      <group key={featureId}>
+      <group key={edge.from + edge.to}>
         {stops.map((point, index) => (
           <group position={point} key={index} rotation-y={radians}>
             <mesh rotation-x={-Math.PI / 2}><ringGeometry args={[.58, .71, 32]} /><meshBasicMaterial color="#d74641" /></mesh>
@@ -107,7 +107,7 @@ export function Barriers({ floor }: { floor: Floor }) {
             <mesh position={[.38, .15, 0]}><boxGeometry args={[.08, .3, .16]} /><meshStandardMaterial color="#aa4b42" /></mesh>
           </group>
         ))}
-        {(floor === 'all' || !vertical) && <Line points={[from, to]} color="#d34a41" dashed dashSize={.33} gapSize={.23} lineWidth={2.9} toneMapped={false} />}
+        {(typeof floor !== 'number' || !vertical) && <Line points={[from, to]} color="#d34a41" dashed dashSize={.33} gapSize={.23} lineWidth={2.9} toneMapped={false} />}
         <MapLabel position={[anchor[0], anchor[1] + 1.08, anchor[2]]} layer={29}>
           <span className="map-tag barrier-tag"><CircleAlert size={12} />{label} closed</span>
         </MapLabel>
@@ -116,7 +116,7 @@ export function Barriers({ floor }: { floor: Floor }) {
   })
 }
 
-function Visitor({ floor, show }: { floor: Floor; show: boolean }) {
+function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; marker: boolean }) {
   const group = useRef<Group>(null)
   const heading = useRef<Group>(null)
   const left = useRef<Group>(null)
@@ -137,21 +137,13 @@ function Visitor({ floor, show }: { floor: Floor; show: boolean }) {
     simulation.tick(delta)
     const motion = useSimulator.getState().motion
     const leg = motion.legs[motion.index]
-    let position = positionOf(motion.node, floor, .12)
-    let visible = floor === 'all' || nodes[motion.node].floor === floor
     const moving = simulation.status === 'running' && !simulation.loading
     if (leg) {
-      const percent = rawProgress(leg, motion.progress)
-      const from = positionOf(leg.edge.from, floor, .12), to = positionOf(leg.edge.to, floor, .12)
-      const direction = leg.to < leg.from ? -1 : 1
-      position = from.map((value, i) => value + (to[i] - value) * percent) as Position
-      if (Math.abs(to[0] - from[0]) + Math.abs(to[2] - from[2]) > .01) {
-        facing.rotation.y = Math.atan2((to[0] - from[0]) * direction, (to[2] - from[2]) * direction)
-      }
-      if (floor !== 'all') visible = (nodes[leg.edge.from].floor === floor && percent < .18) || (nodes[leg.edge.to].floor === floor && percent > .82) || (nodes[leg.edge.from].floor === floor && nodes[leg.edge.to].floor === floor)
+      const vector = legVector(leg)
+      if (Math.hypot(vector.x, vector.z) > .01) facing.rotation.y = Math.atan2(vector.x, vector.z)
     }
-    body.position.set(...position)
-    body.visible = show && visible
+    body.position.set(...motionPosition(motion, floor))
+    body.visible = show && (typeof floor !== 'number' || motionFloor(motion) === floor)
     const stride = moving && leg && !leg.edge.elevator ? Math.sin(clock.elapsedTime * 9 * simulation.speed) * .34 : 0
     if (left.current) left.current.rotation.x = stride
     if (right.current) right.current.rotation.x = -stride
@@ -177,28 +169,22 @@ function Visitor({ floor, show }: { floor: Floor; show: boolean }) {
           {profile === 'elderly' && <mesh position={[.26, .33, .25]} rotation-z={-.12}><cylinderGeometry args={[.026, .026, .63, 8]} /><meshStandardMaterial color="#7e6752" /></mesh>}
         </>}
       </group>
-      {show && <MapLabel position={[0, 1.54, 0]} layer={26}>
+      {show && marker && <MapLabel position={[0, 1.54, 0]} layer={26}>
         <VisitorMarker floor={floor} Icon={Icon} />
       </MapLabel>}
     </group>
   )
 }
 
-function VisitorMarker({ floor, Icon }: { floor: Floor; Icon: typeof Accessibility }) {
-  const current = useSimulator(state => {
-    const leg = state.motion.legs[state.motion.index]
-    if (!leg) return nodes[state.motion.node].floor
-    const progress = rawProgress(leg, state.motion.progress)
-    if (nodes[leg.edge.from].floor === nodes[leg.edge.to].floor) return nodes[leg.edge.from].floor
-    return progress < .18 ? nodes[leg.edge.from].floor : progress > .82 ? nodes[leg.edge.to].floor : -1
-  })
-  return floor === 'all' || current === floor ? <span className="visitor-pin"><Icon size={15} /></span> : null
+function VisitorMarker({ floor, Icon }: { floor: SceneFloor; Icon: typeof Accessibility }) {
+  const current = useSimulator(state => motionFloor(state.motion))
+  return typeof floor !== 'number' || current === floor ? <span className="visitor-pin"><Icon size={15} /></span> : null
 }
 
-function AnalysisMarkers({ floor, metrics }: { floor: Floor; metrics: Metrics }) {
+function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metrics }) {
   const critical = new Set(metrics.impacts.filter(feature => feature.available && feature.lost.length).map(feature => feature.id))
   return <>
-    {metrics.inaccessible.filter(id => floor === 'all' || nodes[id].floor === floor).map(id => {
+    {metrics.inaccessible.filter(id => showsFloor(floor, nodes[id].floor)).map(id => {
       const [x, y, z] = positionOf(id, floor, .22)
       return <group key={id}>
         <Dot position={[x, y, z]} color="#c95349" />
@@ -210,35 +196,38 @@ function AnalysisMarkers({ floor, metrics }: { floor: Floor; metrics: Metrics })
     {mall.edges.map(edge => {
       const feature = 'feature' in edge ? edge.feature : undefined
       if (!feature || !critical.has(feature)) return null
-      if (floor !== 'all' && nodes[edge.from].floor !== floor && nodes[edge.to].floor !== floor) return null
+      if (!showsFloor(floor, nodes[edge.from].floor) && !showsFloor(floor, nodes[edge.to].floor)) return null
       const a = positionOf(edge.from, floor, .23)
       const b = positionOf(edge.to, floor, .23)
       const [x, y, z] = floor === 'all' ? b : nodes[edge.from].floor === floor ? a : b
       const label = features.find(item => item.id === feature)?.label
-      return <group key={feature}>
+      const displayLabel = mall.edges.find(item => 'feature' in item && item.feature === feature) === edge
+      return <group key={edge.from + edge.to}>
         {nodes[edge.from].floor === nodes[edge.to].floor && <Line points={[a, b]} color="#c28b3e" lineWidth={4} toneMapped={false} />}
-        <Dot position={[x, y, z]} color="#c28b3e" />
-        <MapLabel position={[x, y + .9, z]} layer={27}>
-          <span className="map-tag critical-tag"><TriangleAlert size={12} />{label}</span>
-        </MapLabel>
+        {displayLabel && <>
+          <Dot position={[x, y, z]} color="#c28b3e" />
+          <MapLabel position={[x, y + .9, z]} layer={27}>
+            <span className="map-tag critical-tag"><TriangleAlert size={12} />{label}</span>
+          </MapLabel>
+        </>}
       </group>
     })}
   </>
 }
 
-export function RouteLayers({ floor, navigation, metrics }: { floor: Floor; navigation: boolean; metrics?: Metrics }) {
+export function RouteLayers({ floor, navigation, metrics, first, showLabels, showRoutes }: { floor: SceneFloor; navigation: boolean; metrics?: Metrics; first: boolean; showLabels: boolean; showRoutes: boolean }) {
   const routes = useSimulator(state => state.routes)
   return (
     <>
       {navigation && <>
-        {routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
-        {routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
-        <Anchors floor={floor} />
+        {showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
+        {showRoutes && routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
+        {showLabels && <Anchors floor={floor} />}
       </>}
       {!navigation && metrics && <AnalysisMarkers floor={floor} metrics={metrics} />}
-      <LiftTags floor={floor} />
+      {showLabels && <LiftTags floor={floor} />}
       <Barriers floor={floor} />
-      <Visitor floor={floor} show={navigation} />
+      <Visitor floor={floor} show={navigation && !first} marker={showLabels} />
     </>
   )
 }
