@@ -50,7 +50,7 @@ export function VisitorCamera({ mode }: { mode: CameraMode }) {
     const leg = motion.legs[motion.index]
     const heading = leg ?? motion.legs[motion.index - 1]
     const vector = heading ? legVector(heading) : { x: 0, z: -1 }
-    const goalYaw = leg?.edge.elevator ? Math.PI : Math.hypot(vector.x, vector.z) > .01 ? Math.atan2(vector.x, -vector.z) : yaw.current
+    const goalYaw = leg?.edge.elevator ? Math.PI - (mode === 'first' ? .2 : 0) : Math.hypot(vector.x, vector.z) > .01 ? Math.atan2(vector.x, -vector.z) : yaw.current
     const weight = reduced || !ready.current ? 1 : 1 - Math.exp(-10 * Math.min(.075, delta))
     const turn = Math.atan2(Math.sin(goalYaw - yaw.current), Math.cos(goalYaw - yaw.current))
     yaw.current += turn * weight
