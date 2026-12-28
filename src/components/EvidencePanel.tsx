@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { addEvidence, advanceEvidence, demoTime, evidenceLabels, exampleEvidence, type EvidenceState } from '../simulation/evidence'
 import { communityEvidenceLabel } from '../simulation/community'
 import { landmarkLabel } from '../simulation/checkpoints'
-import { defaultFeatures, featureById, features } from '../simulation/mall'
+import { defaultFeatures, featureById, features, isMall } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
 
 const icons: Record<EvidenceState, LucideIcon> = {
@@ -34,7 +34,7 @@ export function EvidencePanel() {
     const data = new FormData(event.currentTarget)
     const feature = String(data.get('evidence-fixture'))
     const source = String(data.get('evidence-source')).trim()
-    const base = input ?? { as_of: demoTime, monitored: [], observations: [] }
+    const base = input ?? { as_of: isMall ? demoTime : new Date().toISOString(), monitored: [], observations: [] }
     if (!source || !featureById[feature] || base.observations.length >= 200) return
     const recorded = advanceEvidence(base, -Number(data.get('evidence-age'))).as_of
     const uncertainty = String(data.get('evidence-uncertainty'))
@@ -50,19 +50,19 @@ export function EvidencePanel() {
   return <section id="environmental-evidence" className="panel evidence-panel" aria-label="Environmental evidence" aria-busy={busy}>
     <div className="resilience-heading">
       <div className="panel-heading"><span className="section-icon"><ShieldCheck size={17} /></span><h2>Environmental evidence</h2></div>
-      <span className="evidence-model-label">Simulated observations</span>
+      <span className="evidence-model-label">{isMall ? 'Simulated observations' : 'Dataset and scenario observations'}</span>
     </div>
-    {!input && <button className="resilience-button" disabled={busy}
+    {isMall && !input && <button className="resilience-button" disabled={busy}
       onClick={() => void update(exampleEvidence(), 'Simulated observations loaded.')}>Load example observations</button>}
-    {input && <>
-      <div className="evidence-clock">
+    {(input || snapshot) && <>
+      {input && <div className="evidence-clock">
         <span><Clock3 size={14} /> Simulated time <b>{formatTime(input.as_of)}</b></span>
         <div>
           {[5, 30].map(minutes => <button className="resilience-button" key={minutes} disabled={busy}
             onClick={() => void update(advanceEvidence(input, minutes), 'Simulated time advanced.')}>+{minutes} min</button>)}
           <button className="resilience-button" disabled={busy} onClick={() => void update(null, 'Simulation evidence cleared.')}>Clear</button>
         </div>
-      </div>
+      </div>}
       <div className="evidence-status-grid" aria-label="Monitored infrastructure">
         {Object.entries(snapshot?.features ?? {}).map(([id, detail]) => <button key={id} aria-pressed={selected === id}
           onClick={() => select(id)}><strong>{featureById[id].label}</strong><EvidenceBadge state={detail.state} /></button>)}
@@ -89,7 +89,7 @@ export function EvidencePanel() {
     <details className="mobility-disclosure evidence-editor" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>Add simulated observation <ChevronDown size={14} /></summary>
       <form className="evidence-form" onSubmit={submit}>
-        <label className="mobility-field"><span>Infrastructure</span><select key={selected} name="evidence-fixture" defaultValue={selected ?? 'west_lift'}>
+        <label className="mobility-field"><span>Infrastructure</span><select key={selected} name="evidence-fixture" defaultValue={selected ?? (isMall ? 'west_lift' : features[0]?.id)}>
           {features.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select></label>
         <label className="mobility-field"><span>Reported status</span><select name="evidence-status"><option value="available">Operational</option><option value="unavailable">Unavailable</option></select></label>
