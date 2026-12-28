@@ -8,7 +8,7 @@ from .accessibility import Mobility
 from .endurance import RESTS, suitability, walking_mm
 from .evidence import EvidenceSnapshot
 from .mall_graph import FEATURES, GRAPH, closed_feature, edge_blockers, encode_leg, feature_available
-from .personalized import Decision, PersonalRouter, metres, place
+from .personalized import Decision, PersonalRouter, Restrictions, metres, place
 from .routing import route
 
 Strategy = Literal["shortest", "effort", "resilient", "balanced"]
@@ -67,7 +67,9 @@ def why_no_recovery(planner: PersonalRouter, point: Checkpoint, end: str) -> str
 
 
 class ResiliencePlanner:
-    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None):
+    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None,
+                 restrictions: Restrictions = Restrictions()):
+        self.restrictions = restrictions
         self.profile = profile
         self.changes = changes
         self.evidence = evidence
@@ -77,7 +79,7 @@ class ResiliencePlanner:
     def planner(self, failed: str | None = None) -> PersonalRouter:
         if failed not in self.planners:
             scenario = self.changes if failed is None else self.changes | {failed: False}
-            self.planners[failed] = PersonalRouter(self.profile, scenario, self.evidence)
+            self.planners[failed] = PersonalRouter(self.profile, scenario, self.evidence, self.restrictions)
         return self.planners[failed]
 
     def choose(self, start: str, end: str, previous: str | None, walked: float, objective: str, failed: str | None = None):
