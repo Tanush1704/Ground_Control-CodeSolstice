@@ -4,8 +4,10 @@ from pydantic import BaseModel, Field
 
 from .resilient_routes import SegmentRequest, routed, locked_fallbacks
 from .resilience import Strategy
+from .recovery import RecoveryInput, Reports, recover
 from .accessibility import Mobility, PRESETS, Preset
 from .benchmark import benchmark
+from .checkpoint_benchmark import checkpoint_benchmark
 from .evidence import EvidenceSnapshot, SimulationEvidence
 from .evidence_benchmark import evidence_benchmark
 from .mall_graph import FEATURES, GRAPH, NODES
@@ -34,11 +36,16 @@ class RouteRequest(Scenario):
     walked: float = Field(default=0, ge=0, le=10000, allow_inf_nan=False)
     strategy: Strategy | None = None
     segment: SegmentRequest | None = None
+    reports: Reports = Field(default_factory=Reports)
 
 
 class FallbackRequest(RouteRequest):
     nodes: list[str] = Field(min_length=1, max_length=150)
     rests: dict[int, str] = Field(default_factory=dict)
+
+
+class RecoveryRequest(RouteRequest, RecoveryInput):
+    profile: Mobility
 
 
 class CompareRequest(RouteRequest):
@@ -85,7 +92,7 @@ def routes(payload: RouteRequest):
     profile = routing_profile(payload.profile)
     if isinstance(profile, Mobility) and (payload.strategy or payload.segment):
         return routed(profile, payload.start, payload.end, payload.changes, payload.previous, payload.walked,
-                      payload.strategy or "balanced", payload.segment, evidence)
+                      payload.strategy or "balanced", payload.segment, evidence, payload.reports.restrictions(payload.start, payload.previous))
     return route_pair(payload.start, payload.end, profile, payload.changes, payload.previous, payload.walked, evidence)
 
 
@@ -98,7 +105,17 @@ def fallbacks(payload: FallbackRequest):
     if not isinstance(profile, Mobility):
         raise HTTPException(status_code=422, detail="A functional profile is required")
     return locked_fallbacks(profile, payload.nodes, payload.changes, payload.previous, payload.walked, payload.rests,
-                            payload.strategy or "balanced", resolve_simulation(payload.evidence))
+                            payload.strategy or "balanced", resolve_simulation(payload.evidence),
+                            payload.reports.restrictions(payload.start, payload.previous))
+
+
+@app.post("/api/recovery")
+def recovery(payload: RecoveryRequest):
+    validate_scenario(payload, payload.end)
+    if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
+        raise HTTPException(422, "The confirmed incoming connection must meet the landmark")
+    return recover(payload, payload.profile, payload.start, payload.end, payload.previous, payload.walked,
+                   payload.changes, resolve_simulation(payload.evidence), payload.strategy or "balanced", payload.reports)
 
 
 @app.post("/api/analysis")
@@ -136,3 +153,8 @@ def evaluate_benchmark():
 @app.get("/api/benchmark/evidence")
 def evaluate_evidence_benchmark():
     return evidence_benchmark()
+
+
+@app.get("/api/benchmark/checkpoints")
+def evaluate_checkpoint_benchmark():
+    return checkpoint_benchmark()
