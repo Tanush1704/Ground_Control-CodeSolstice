@@ -4,6 +4,9 @@ export const evidenceLabels: Record<EvidenceState, string> = {
   verified: 'Verified', stale: 'Stale', unavailable: 'Unavailable', unknown: 'Unknown', conflicting: 'Conflicting',
 }
 
+export type ScanInput = 'camera' | 'upload' | 'sample'
+export type ScanDisruption = 'notice' | 'obstruction'
+
 export type Observation = {
   feature_id: string
   available: boolean
@@ -11,6 +14,7 @@ export type Observation = {
   source: string
   valid_for_seconds: number
   uncertainty_metres?: number
+  scanner?: { landmark_id: string; input: ScanInput; kind: ScanDisruption }
 }
 
 export type EvidenceInput = { as_of: string; monitored: string[]; observations: Observation[] }
