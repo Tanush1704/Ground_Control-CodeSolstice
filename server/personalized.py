@@ -7,13 +7,10 @@ import networkx as nx
 
 from .accessibility import Mobility
 from .evidence import EvidenceSnapshot, InfrastructureState, UNCERTAIN_PENALTIES
-from .endurance import ELEVATOR_SECONDS, RESTS, explore, itinerary, suitability, walking_mm
-from .mall_graph import DEFAULTS, FEATURES, GRAPH, MALL, NODES, closed_feature, edge_blockers, encode_route
+from .endurance import explore, itinerary, suitability, walking_mm
+from .mall_graph import building, closed_feature, edge_blockers, encode_route
 
 State = tuple[str | None, str]
-SURVEY = MALL["accessibility"]
-ROOMS = {room["id"]: room["opening"] for room in MALL["rooms"]}
-ROOMS["exit"] = SURVEY["exit"]
 # Surveyed landing diameters are used for manoeuvres larger than a shallow bend.
 TURN_ANGLE = 30
 
@@ -45,16 +42,16 @@ UNKNOWN = "measurement_unknown"
 
 
 def place(id_: str) -> str:
-    node = NODES[id_]
+    node = building().nodes[id_]
     return node.get("label") or node.get("wayfinding") or id_.replace("_", " ").capitalize()
 
 
 def edge_name(a: str, b: str, edge: dict, survey: dict) -> str:
     feature = survey.get("fixture") or edge.get("feature")
     if feature:
-        return FEATURES[feature]["label"]
+        return building().features[feature]["label"]
     if survey.get("door"):
-        target = next((id_ for id_ in (a, b) if NODES[id_].get("destination")), b)
+        target = next((id_ for id_ in (a, b) if building().nodes[id_].get("destination")), b)
         return f"{place(target)} doorway"
     if survey.get("kind") == "stairs":
         landing = next((id_ for id_ in (a, b) if id_.startswith(("stair_", "washroom_step", "lounge_hall"))), a)
@@ -65,7 +62,7 @@ def edge_name(a: str, b: str, edge: dict, survey: dict) -> str:
 
 
 def turning_angle(previous: str, node: str, following: str) -> float:
-    a, b, c = (NODES[key] for key in (previous, node, following))
+    a, b, c = (building().nodes[key] for key in (previous, node, following))
     # Cabins have a single threshold. The visitor can reverse out along that threshold.
     # Vertical travel keeps the boarding/exiting heading rather than creating a planar turn.
     if node.endswith("_cabin") or a["floor"] != b["floor"] or b["floor"] != c["floor"]:
@@ -95,16 +92,16 @@ class PersonalRouter:
         self.states = nx.DiGraph()
         self.journeys = {}
 
-        for node in sorted(GRAPH):
+        for node in sorted(building().graph):
             self.states.add_node((None, node))
-            for neighbor in sorted(GRAPH[node]):
+            for neighbor in sorted(building().graph[node]):
                 self.states.add_node((neighbor, node))
                 pair = frozenset((node, neighbor))
                 if pair not in self.edge_reasons:
                     self.edge_reasons[pair] = self.edge_decision(node, neighbor)
 
         for previous, node in tuple(self.states):
-            for following in sorted(GRAPH[node]):
+            for following in sorted(building().graph[node]):
                 edge_reason = self.edge_reasons[frozenset((node, following))]
                 boarding_reason = self.boarding_decision(node, following)
                 if boarding_reason:
@@ -116,9 +113,9 @@ class PersonalRouter:
                 # Keep unknown transitions separately so the heatmap can distinguish uncertainty.
                 if any(not reason.uncertain for reason in reasons):
                     continue
-                distance = GRAPH[node][following]["distance"]
-                feature_ids = edge_blockers(GRAPH[node][following])
-                boarding = self.boarding_feature(following, GRAPH[node][following])
+                distance = building().graph[node][following]["distance"]
+                feature_ids = edge_blockers(building().graph[node][following])
+                boarding = self.boarding_feature(following, building().graph[node][following])
                 if boarding and boarding not in feature_ids:
                     feature_ids += (boarding,)
                 risk = sum(evidence.penalty(key) for key in feature_ids) if evidence else 0
@@ -138,14 +135,14 @@ class PersonalRouter:
         self.surveyed = nx.subgraph_view(self.states, filter_edge=lambda a, b: self.states[a][b]["surveyed"])
 
     def edge_decision(self, a: str, b: str) -> Decision | None:
-        edge = GRAPH[a][b]
+        edge = building().graph[a][b]
         survey = edge.get("survey") or {}
         name = edge_name(a, b, edge, survey)
         if frozenset((a, b)) in self.restrictions.blocked_links:
             return Decision(name, "reported_block", "was reported blocked in this journey.")
         closed = closed_feature(edge, self.changes)
         if edge["obstacle"] or closed:
-            return Decision(FEATURES[closed]["label"] if closed else name, "closed", "is closed in this scenario.")
+            return Decision(building().features[closed]["label"] if closed else name, "closed", "is closed in this scenario.")
 
         hard = self.profile.hard
         kind = survey.get("kind")
@@ -156,8 +153,10 @@ class PersonalRouter:
             return Decision(name, UNKNOWN, "has no clearance survey.")
         if kind in {"stairs", "escalator"} and not hard.stairs:
             return Decision(name, "stairs_prohibited", "requires step or stair use, which this profile prohibits.")
+        if survey.get("measurement") in {"estimated", "unknown"}:
+            return Decision(name, UNKNOWN, "has no measured clearance survey.")
 
-        door = ROOMS.get(survey.get("door"), {})
+        door = building().doors.get(survey.get("door"), {})
         threshold = survey.get("threshold")
         width = survey.get("clearWidth")
         gradient = survey.get("gradient")
@@ -165,7 +164,7 @@ class PersonalRouter:
         step = 0
         missing = []
         if kind in {"lift", "lift_door"}:
-            cabin = SURVEY["lifts"].get(survey.get("fixture"), {})
+            cabin = building().survey["lifts"].get(survey.get("fixture"), {})
             door = cabin
             width = cabin.get("clearWidth")
             threshold, surface, gradient = cabin.get("threshold"), cabin.get("surface"), 0
@@ -176,16 +175,16 @@ class PersonalRouter:
                 return Decision(name, "cabin_size",
                     f"has a {metres(dimensions[0])} × {metres(dimensions[1])} cabin; this profile needs {metres(hard.width)} × {metres(hard.length)}.")
         elif kind == "ramp":
-            ramp = SURVEY["ramps"].get(survey.get("fixture"), {})
+            ramp = building().survey["ramps"].get(survey.get("fixture"), {})
             width, threshold, surface = ramp.get("clearWidth"), ramp.get("threshold"), ramp.get("surface")
-            start, end = (NODES.get(ramp.get(key)) for key in ("from", "to"))
+            start, end = (building().nodes.get(ramp.get(key)) for key in ("from", "to"))
             if start and end and ramp.get("rise") is not None and threshold is not None:
                 run = hypot(end["x"] - start["x"], end["z"] - start["z"])
                 gradient = 100 * (ramp["rise"] - threshold) / run if run else None
         elif kind in {"stairs", "escalator"}:
             count = survey.get("stepCount")
-            source, target = NODES[a], NODES[b]
-            rise = abs((target["floor"] - source["floor"]) * MALL["floorHeight"] + target.get("elevation", 0) - source.get("elevation", 0))
+            source, target = building().nodes[a], building().nodes[b]
+            rise = abs((target["floor"] - source["floor"]) * building().layout["floorHeight"] + target.get("elevation", 0) - source.get("elevation", 0))
             step = rise / count if count else None
 
         passage = max(hard.width, hard.passage)
@@ -200,7 +199,7 @@ class PersonalRouter:
             if height is not None and height > hard.step + 1e-8:
                 return Decision(name, "step_height", f"requires crossing a {metres(height)} rise; the profile limit is {metres(hard.step)}.")
         if surface is not None and surface not in hard.surfaces:
-            return Decision(name, "surface", f"uses {SURVEY['surfaces'].get(surface, surface).lower()}, which this profile excludes.")
+            return Decision(name, "surface", f"uses {building().survey['surfaces'].get(surface, surface).lower()}, which this profile excludes.")
         if door.get("type") == "manual" and hard.doors == "automatic_or_open":
             return Decision(name, "door_operation", "uses a manual door; this profile requires an automatic or open doorway.")
 
@@ -226,7 +225,7 @@ class PersonalRouter:
                 InfrastructureState.UNKNOWN: "has no simulated observation at this time.",
                 InfrastructureState.CONFLICTING: "has conflicting simulated reports.",
             }[state]
-            findings.append(Decision(FEATURES[feature]["label"], "evidence_" + state.value, detail, feature, state.value))
+            findings.append(Decision(building().features[feature]["label"], "evidence_" + state.value, detail, feature, state.value))
         return next((reason for reason in findings if not reason.uncertain), findings[0] if findings else None)
 
     @staticmethod
@@ -235,17 +234,17 @@ class PersonalRouter:
         return survey.get("fixture") if survey.get("kind") == "lift_door" and destination.endswith("_cabin") else None
 
     def boarding_decision(self, a: str, b: str) -> Decision | None:
-        lift = self.boarding_feature(b, GRAPH[a][b])
+        lift = self.boarding_feature(b, building().graph[a][b])
         if lift is None:
             return None
-        if not self.changes.get(lift, DEFAULTS[lift]):
-            return Decision(FEATURES[lift]["label"], "closed", "is closed in this scenario.")
+        if not self.changes.get(lift, building().defaults[lift]):
+            return Decision(building().features[lift]["label"], "closed", "is closed in this scenario.")
         return self.fixture_evidence((lift,))
 
     def departure_decision(self, node: str) -> Decision | None:
         if node == self.restrictions.unknown_heading:
             hard = self.profile.hard
-            clearance = NODES[node].get("turnClearance")
+            clearance = building().nodes[node].get("turnClearance")
             if clearance is None or clearance < max(hard.turning, hypot(hard.width, hard.length)):
                 return Decision(place(node), "approach_needed", "needs a confirmed approach to verify a safe departure.")
         return None
@@ -256,7 +255,7 @@ class PersonalRouter:
         angle = turning_angle(previous, node, following)
         if angle <= TURN_ANGLE:
             return None
-        available = NODES[node].get("turnClearance")
+        available = building().nodes[node].get("turnClearance")
         name = place(node)
         if available is None:
             return Decision(name, UNKNOWN, "has no verified turning clearance.")
@@ -269,10 +268,10 @@ class PersonalRouter:
     def preference_cost(self, previous: str | None, a: str, b: str) -> float:
         # Costs are metre-equivalents applied only after the hard constraints pass.
         prefs = self.profile.preferences
-        edge = GRAPH[a][b]
+        edge = building().graph[a][b]
         survey = edge.get("survey") or {}
         kind = survey.get("kind")
-        door = ROOMS.get(survey.get("door"), {})
+        door = building().doors.get(survey.get("door"), {})
         return (
             9 * (prefs.avoid_ramps and kind == "ramp")
             + 7 * (prefs.avoid_manual_doors and door.get("type") == "manual")
@@ -281,7 +280,7 @@ class PersonalRouter:
         )
 
     def effort_cost(self, previous: str | None, a: str, b: str) -> float:
-        edge = GRAPH[a][b]
+        edge = building().graph[a][b]
         survey = edge.get("survey") or {}
         kind = survey.get("kind")
         distance = edge["distance"]
@@ -290,10 +289,10 @@ class PersonalRouter:
         if kind == "stairs":
             return distance * 3
         if kind == "ramp":
-            ramp = SURVEY["ramps"].get(survey.get("fixture"), {})
+            ramp = building().survey["ramps"].get(survey.get("fixture"), {})
             return distance + 8 * (ramp.get("rise") or 0)
         turn = 1 if previous and turning_angle(previous, a, b) > TURN_ANGLE else 0
-        manual = 2 if ROOMS.get(survey.get("door"), {}).get("type") == "manual" else 0
+        manual = 2 if building().doors.get(survey.get("door"), {}).get("type") == "manual" else 0
         return distance + turn + manual
 
     def search(self, start: str, previous: str | None = None, *, preferred: bool = False, unknown: bool = False, objective: str | None = None):
@@ -366,7 +365,7 @@ class PersonalRouter:
         result = encode_route(nodes)
         for leg in result["legs"]:
             leg["walking_distance"] = walking_mm(leg) / 1000
-        travel = sum(ELEVATOR_SECONDS if leg["elevator"] else leg["walking_distance"] / endurance.speed for leg in result["legs"])
+        travel = sum(building().layout["elevatorSeconds"] if leg["elevator"] else leg["walking_distance"] / endurance.speed for leg in result["legs"])
         rest_time = sum(stop["seconds"] for stop in rests)
         effort = sum(self.effort_cost(prior, a, b) for prior, a, b in zip([previous, *nodes], nodes, nodes[1:]))
         return result | {
@@ -421,7 +420,7 @@ class PersonalRouter:
         reachable = self.journey(start, previous, walked).arrivals if limited else self.search(start, previous)[0]
         # Keep edge findings distinct from directional turn findings.
         reasons = []
-        for a, b in sorted(GRAPH.edges()):
+        for a, b in sorted(building().graph.edges()):
             if reason := self.edge_reasons[frozenset((a, b))]:
                 reasons.append(reason)
         for prev, node, next_node in sorted(self.turn_reasons):
@@ -431,10 +430,10 @@ class PersonalRouter:
         if self.evidence:
             reasons.extend(reason for reason in self.boarding_reasons.values() if reason.evidence_state)
         if limited or self.profile.preferences.prefer_seating:
-            for site in RESTS.values():
+            for site in building().rests.values():
                 if reason := suitability(site, self.profile, self.changes, self.evidence):
                     evidence_reason = self.fixture_evidence((site["feature"],))
-                    reasons.append(evidence_reason or Decision(FEATURES[site["feature"]]["label"], "rest_unsuitable", reason))
+                    reasons.append(evidence_reason or Decision(building().features[site["feature"]]["label"], "rest_unsuitable", reason))
         return list(dict.fromkeys(reasons))
 
     def explanation(self, chosen: dict | None, conventional: dict | None, start: str,
@@ -451,32 +450,33 @@ class PersonalRouter:
 
         lifts = list(dict.fromkeys(leg["elevator"] for leg in chosen["legs"] if leg["elevator"]))
         if lifts:
-            names = " and ".join(FEATURES[lift]["label"].lower() for lift in lifts)
-            opening = " / ".join(metres(SURVEY["lifts"][lift]["clearWidth"]) for lift in lifts)
+            names = " and ".join(building().features[lift]["label"].lower() for lift in lifts)
+            opening = " / ".join(metres(building().survey["lifts"][lift]["clearWidth"]) for lift in lifts)
             result = f"Uses the {names} with {opening} door clearance."
         elif blocked:
             result = f"Avoids {blocked[0].name.lower()}: it {blocked[0].detail}"
         else:
             result = "The route meets the selected physical requirements."
+        elevator_names = {feature["label"] for feature in building().features.values() if feature["type"] == "elevator"}
         alternatives = {
             decision.name: decision
             for decision in self.edge_reasons.values()
             if decision and decision.code in {"door_width", "cabin_size"}
-            and decision.name in {FEATURES["west_lift"]["label"], FEATURES["east_lift"]["label"]}
+            and decision.name in elevator_names
         }
         if lifts and alternatives:
             other = next(iter(alternatives.values()))
             result += f" {other.name} was excluded: it {other.detail}"
         if chosen["rests"]:
-            names = ", ".join(FEATURES[stop["feature"]]["label"] for stop in chosen["rests"])
+            names = ", ".join(building().features[stop["feature"]]["label"] for stop in chosen["rests"])
             if shortest_walk:
                 result += f" {shortest_walk.name} {shortest_walk.detail}"
             result += f" Scheduled rest {'stops' if len(chosen['rests']) > 1 else 'stop'}: {names}."
         elif self.profile.endurance.max_distance is not None:
             result += f" Fits the {metres(self.profile.endurance.max_distance)} walking limit without a rest."
         if self.profile.preferences.prefer_seating and not chosen["rests"]:
-            seats = [FEATURES[RESTS[node]["feature"]]["label"] for node in dict.fromkeys(chosen["nodes"])
-                     if node in RESTS and suitability(RESTS[node], self.profile, self.changes, self.evidence) is None]
+            seats = [building().features[building().rests[node]["feature"]]["label"] for node in dict.fromkeys(chosen["nodes"])
+                     if node in building().rests and suitability(building().rests[node], self.profile, self.changes, self.evidence) is None]
             if seats:
                 result += f" Passes suitable seating at {', '.join(seats)}."
         if explain_preferences and any(self.profile.preferences.model_dump().values()):
