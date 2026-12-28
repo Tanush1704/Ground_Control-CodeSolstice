@@ -1,4 +1,5 @@
-import type { Changes, Profile, RoutePair } from './mall'
+import type { Mobility } from './mobility'
+import type { Changes, RoutePair } from './mall'
 
 export type FeatureImpact = {
   id: string
@@ -32,7 +33,7 @@ export type AnalysisResult = {
   }
 }
 
-export type Scenario = { start: string; profile: Profile; changes: Changes }
+export type Scenario = { start: string; profile: Mobility; changes: Changes }
 
 const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 
@@ -47,7 +48,7 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal): Pr
   return response.json()
 }
 
-export const getRoutes = (data: Scenario & { end: string }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
+export const getRoutes = (data: Scenario & { end: string; previous?: string }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
 
@@ -58,3 +59,7 @@ export type HeatmapResult = {
   criteria: { detour_metres: number; detour_percent: number }
 }
 export const getHeatmap = (data: Scenario, signal?: AbortSignal) => post<HeatmapResult>('heatmap', data, signal)
+
+export type Comparison = { routes: RoutePair; analysis: AnalysisResult; heatmap: HeatmapResult }
+export const getComparison = (data: Scenario & { end: string; alternative: Mobility }, signal?: AbortSignal) =>
+  post<[Comparison, Comparison]>('compare', data, signal)
