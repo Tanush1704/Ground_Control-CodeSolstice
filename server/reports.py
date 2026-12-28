@@ -8,7 +8,7 @@ from typing import Annotated, Protocol
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, computed_field, field_validator, model_validator
 
 from .evidence import EvidenceSnapshot, Observation
-from .mall_graph import SCANNER_LANDMARKS
+from .mall_graph import building
 
 Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 Source = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -22,7 +22,7 @@ class ObservationType(StrEnum):
     OBSTRUCTION = "obstruction"
 
 
-class ReportInput(BaseModel):
+class ReportFields(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     landmark_id: Identifier
@@ -48,18 +48,20 @@ class ReportInput(BaseModel):
             raise ValueError("Source must be a printable label")
         return label
 
-    @model_validator(mode="after")
-    def validate_fixture(self):
-        if self.feature_id not in SCANNER_LANDMARKS.get(self.landmark_id, ()):
-            raise ValueError("The feature must match a known reportable landmark")
-        return self
-
     @property
     def source_key(self) -> str:
         return self.source.casefold()
 
 
-class AccessibilityReport(ReportInput):
+class ReportInput(ReportFields):
+    @model_validator(mode="after")
+    def validate_fixture(self):
+        if self.feature_id not in building().report_landmarks.get(self.landmark_id, ()):
+            raise ValueError("The feature must match a known reportable landmark")
+        return self
+
+
+class AccessibilityReport(ReportFields):
     id: int
 
     @computed_field
@@ -94,7 +96,8 @@ class ReportRepository(Protocol):
 
 def report_evidence(repository: ReportRepository, *, as_of: datetime,
                     monitored: Iterable[str] = (), observations: Iterable[Observation] = ()) -> EvidenceSnapshot:
-    saved = [report.observation() for report in repository.observed_through(as_of)]
+    saved = [report.observation() for report in repository.observed_through(as_of)
+             if report.feature_id in building().report_landmarks.get(report.landmark_id, ())]
     # Request-local sources and saved source labels have separate identities.
     simulated = [item.model_copy(update={"source": f"Simulation · {item.source}"}) for item in observations]
     return EvidenceSnapshot.from_observations(as_of, set(monitored) | {item.feature_id for item in saved}, [*saved, *simulated])
