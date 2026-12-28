@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, ChevronDown, CircleAlert, Construction,
-  DoorOpen, GitCompareArrows, Plus, Radar, Route, SlidersHorizontal, TrendingUp, TriangleAlert, Unplug,
+  DoorOpen, GitCompareArrows, Plus, Radar, RotateCcw, Route, SlidersHorizontal, TrendingUp, TriangleAlert, Unplug,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { getAnalysis, type AnalysisResult, type FeatureImpact } from '../simulation/api'
+import { getAnalysis, type FeatureImpact } from '../simulation/api'
 import { defaultFeatures, features, nodes, profiles, type Feature } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
+import { useScenarioData } from '../simulation/useScenarioData'
 
 const featureIcons = { elevator: ArrowDownUp, corridor: Route, ramp: TrendingUp, obstacle: Construction, proposed: Plus }
 const featureStatus: Record<string, [string, string]> = {
@@ -52,56 +53,60 @@ export function InfrastructureControls() {
 }
 
 export function useAnalysis(enabled: boolean) {
-  const { start, profile, changes } = useSimulator(useShallow(state => ({ start: state.start, profile: state.profile, changes: state.changes })))
-  const [result, setResult] = useState<AnalysisResult | null>(null)
-  const [error, setError] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [retries, setRetries] = useState(0)
-  useEffect(() => {
-    if (!enabled) return
-    const controller = new AbortController()
-    setLoading(true)
-    setError(false)
-    getAnalysis({ start, profile, changes }, controller.signal).then(data => {
-      if (!controller.signal.aborted) setResult(data)
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(true)
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
-    })
-    return () => controller.abort()
-  }, [enabled, start, profile, changes, retries])
-  return { result, error, loading, retry: () => setRetries(previous => previous + 1) }
+  return useScenarioData(enabled, getAnalysis)
 }
 
 type AnalysisProps = ReturnType<typeof useAnalysis>
 const formatted = (value: number | null, unit: string) => value === null ? '—' : value + unit
+const signed = (value: number | null, unit: string) => value !== null && value > 0 ? '+' + formatted(value, unit) : formatted(value, unit)
 
 export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps) {
-  const { start, profile } = useSimulator(useShallow(state => ({ start: state.start, profile: state.profile })))
+  const { start, profile, changed, routeLoading, setInfrastructure } = useSimulator(useShallow(state => ({
+    start: state.start, profile: state.profile, routeLoading: state.loading, setInfrastructure: state.setInfrastructure,
+    changed: features.some(feature => (state.changes[feature.id] ?? feature.available) !== feature.available),
+  })))
   const metrics = result?.current
   const baseline = result?.baseline
-  const delta = metrics && baseline ? Math.round((metrics.reachability - baseline.reachability) * 10) / 10 : 0
+  const comparison = result?.comparison
+  const delta = comparison?.reachability_change_pp ?? 0
+  const rows = metrics && baseline ? [
+    { label: 'Reachable destinations', before: baseline.reachable + ' / ' + baseline.total, after: metrics.reachable + ' / ' + metrics.total },
+    { label: 'Reachability', before: formatted(baseline.reachability, '%'), after: formatted(metrics.reachability, '%') },
+    { label: 'Average accessible trip', before: formatted(baseline.average_distance, ' m'), after: formatted(metrics.average_distance, ' m') },
+    { label: 'Extra vs. shortest', before: formatted(baseline.additional_distance, ' m'), after: formatted(metrics.additional_distance, ' m') },
+    { label: 'Inaccessible destinations', before: baseline.inaccessible.length, after: metrics.inaccessible.length },
+    { label: 'Critical bottlenecks', before: baseline.critical_count, after: metrics.critical_count },
+  ] : []
   return (
     <aside className="panel analysis-summary" aria-label="Analysis results" aria-busy={loading}>
-      <div className="panel-heading">
+      <div className="panel-heading analysis-heading">
         <span className="section-icon"><BarChart3 size={18} /></span><h2>Accessibility impact</h2>
+        <button className="reset-infrastructure" disabled={!changed || routeLoading} onClick={() => setInfrastructure({}, 'Original infrastructure restored.')} aria-label="Reset infrastructure" title="Reset infrastructure"><RotateCcw size={15} /></button>
       </div>
       <p className="analysis-origin">From {nodes[start].label?.toLowerCase()} · {profiles.find(item => item.id === profile)?.label.toLowerCase()}</p>
       {error && <div className="route-note danger"><CircleAlert size={15} /><span>Analysis is unavailable.</span><button onClick={retry}>Retry <ArrowRight size={12} /></button></div>}
-      {!metrics || !baseline ? <p className="analysis-loading" role="status">{error ? 'Start FastAPI to calculate metrics.' : 'Calculating accessibility…'}</p> : <>
+      {!metrics || !baseline || !comparison ? <p className="analysis-loading" role="status">{error ? 'Start FastAPI to calculate metrics.' : 'Calculating accessibility…'}</p> : <>
         <div className="reach-card">
           <span><Radar size={16} /> Destination reachability</span>
-          <div className="reach-value">{metrics.reachability}<small>%</small>{delta !== 0 && <em className={delta < 0 ? 'negative' : ''}>{delta > 0 ? '+' : ''}{delta} pp</em>}</div>
+          <div className="reach-value">{metrics.reachability}<small>%</small><em className={delta < 0 ? 'negative' : ''}>{signed(delta, ' pp')}</em></div>
           <div className="reach-bar"><span style={{ width: metrics.reachability + '%' }} /></div>
           <div className="reach-context"><b>{metrics.reachable} of {metrics.total} destinations</b><span>Baseline {baseline.reachability}%</span></div>
         </div>
-        <dl className="metrics-list">
-          <div><dt>Average accessible trip</dt><dd>{formatted(metrics.average_distance, ' m')}</dd><small>Baseline {formatted(baseline.average_distance, ' m')}</small></div>
-          <div><dt>Extra distance vs. shortest</dt><dd>{formatted(metrics.additional_distance, ' m')}</dd><small>Baseline {formatted(baseline.additional_distance, ' m')}</small></div>
-          <div><dt>Inaccessible destinations</dt><dd>{metrics.inaccessible.length}</dd><small>Baseline {baseline.inaccessible.length}</small></div>
-          <div><dt>Critical bottlenecks</dt><dd>{metrics.critical_count}</dd><small>Baseline {baseline.critical_count}</small></div>
-        </dl>
+        <table className="comparison-table" aria-label="Before and after infrastructure comparison">
+          <thead><tr><th scope="col">Metric</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+          <tbody>{rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.before}</td><td>{row.after}</td></tr>)}</tbody>
+        </table>
+        <div className="comparison-deltas">
+          <div><span>Relative reachability change</span><b>{signed(comparison.relative_reachability_change, '%')}</b></div>
+          <div><span>Average trip change</span><b>{signed(comparison.average_distance_change, ' m')}</b></div>
+          <div title="Average change across destinations reachable both before and after"><span>Trip change for shared destinations</span><b>{signed(comparison.shared_distance_change, ' m')}</b></div>
+        </div>
+        <div className="unreachable-list gained">
+          <h3><TrendingUp size={15} /> Newly accessible</h3>
+          {comparison.newly_accessible.length
+            ? comparison.newly_accessible.map(id => <span key={id}><DoorOpen size={13} />{nodes[id].label}</span>)
+            : <small>None in this scenario</small>}
+        </div>
         {metrics.inaccessible.length > 0 && <div className="unreachable-list">
           <h3><TriangleAlert size={15} /> Unreachable destinations</h3>
           {metrics.inaccessible.map(id => <span key={id}><DoorOpen size={13} />{nodes[id].label}</span>)}
@@ -113,7 +118,7 @@ export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps
 
 function impactText(feature: FeatureImpact) {
   const values = []
-  if (feature.lost.length) values.push(feature.lost.length + (feature.available ? ' destinations lost on failure' : ' destinations recovered when restored'))
+  if (feature.lost.length) values.push(feature.lost.length + (feature.lost.length === 1 ? ' destination' : ' destinations') + (feature.available ? ' lost on failure' : ' recovered when restored'))
   if (feature.detours) values.push(feature.detours + (feature.detours === 1 ? ' route' : ' routes') + ' · +' + feature.average_detour + ' m average detour')
   return values.length ? values.join(' · ') : 'No impact on reachable destinations or distances'
 }
