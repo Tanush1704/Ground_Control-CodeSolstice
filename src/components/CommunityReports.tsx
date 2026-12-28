@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { scannerLandmarks } from '../scanner/review'
 import { landmarkLabel } from '../simulation/checkpoints'
 import { reportTypes, type ReportType } from '../simulation/community'
-import { featureById } from '../simulation/mall'
+import { featureById, isMall } from '../simulation/mall'
 import { useCommunitySubmission } from '../simulation/useCommunitySubmission'
 import { useSimulator } from '../simulation/store'
 import { CommunityDemo } from './CommunityDemo'
@@ -23,7 +23,8 @@ export function CommunityReports() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const submission = useCommunitySubmission()
-  const visible = selected ? reports.filter(report => report.feature_id === selected) : reports.slice(0, 4)
+  const currentReports = reports.filter(report => featureById[report.feature_id] && scannerLandmarks[report.landmark_id]?.includes(report.feature_id))
+  const visible = selected ? currentReports.filter(report => report.feature_id === selected) : currentReports.slice(0, 4)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -99,6 +100,6 @@ export function CommunityReports() {
       </form>
     </details>
     {message && <p role="status">{message}</p>}
-    <CommunityDemo />
+    {isMall && <CommunityDemo />}
   </section>
 }
