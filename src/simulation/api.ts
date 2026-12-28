@@ -19,9 +19,20 @@ export type Metrics = {
   critical_count: number
   impacts: FeatureImpact[]
 }
-export type AnalysisResult = { baseline: Metrics; current: Metrics }
+export type AnalysisResult = {
+  baseline: Metrics
+  current: Metrics
+  comparison: {
+    reachability_change_pp: number
+    relative_reachability_change: number | null
+    average_distance_change: number | null
+    shared_distance_change: number | null
+    newly_accessible: string[]
+    newly_inaccessible: string[]
+  }
+}
 
-type Scenario = { start: string; profile: Profile; changes: Changes }
+export type Scenario = { start: string; profile: Profile; changes: Changes }
 
 async function post<T>(resource: string, data: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch('/api/' + resource, {
@@ -36,3 +47,12 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal): Pr
 
 export const getRoutes = (data: Scenario & { end: string }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
+
+
+export type HeatStatus = 'reachable' | 'limited' | 'unreachable' | 'unknown'
+export type HeatmapResult = {
+  nodes: Record<string, HeatStatus>
+  links: { from: string; to: string; status: HeatStatus }[]
+  criteria: { detour_metres: number; detour_percent: number }
+}
+export const getHeatmap = (data: Scenario, signal?: AbortSignal) => post<HeatmapResult>('heatmap', data, signal)
