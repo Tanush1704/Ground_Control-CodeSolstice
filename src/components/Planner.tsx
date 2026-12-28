@@ -21,7 +21,8 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
     playable: state.status !== 'blocked' && !state.recoveryBusy && Boolean(state.motion.legs[state.motion.index] || currentRest(state.motion)),
   })))
-  const evidenceSnapshot = useSimulator(state => state.evidenceSnapshot)
+  const evidenceSnapshot = useSimulator(state => state.activeEvidenceSnapshot)
+  const useSavedReports = useSimulator(state => state.useSavedReports)
   const findings = routes?.exclusions?.filter(item =>
     !item.evidence_state || item.feature_id && evidenceSnapshot?.features[item.feature_id]?.state === item.evidence_state)
   const buttonText = status === 'running' ? 'Pause' : status === 'paused' ? 'Resume' : status === 'arrived' ? 'Arrived' : 'Start simulation'
@@ -84,10 +85,10 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         </div>
         <div className={'route-choice accessible' + (routeBlocked ? ' unavailable' : '')}>
           <span className="route-swatch" />
-          <div><b>{recoveryRest ? 'Rest detour' : 'Accessible'}</b><span>{routeBlocked ? '' : recoveryRest ? 'Verified path to seat' : 'Verified path'}</span></div>
+          <div><b>{recoveryRest ? 'Rest detour' : 'Accessible'}</b><span>{routeBlocked ? '' : recoveryRest ? 'Verified path to seat' : useSavedReports ? 'Profile-checked path' : 'Verified path'}</span></div>
           <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
-        {routes?.accessible?.evidence?.status === 'verified' && <div className="planner-evidence"><EvidenceBadge state="verified" /> Monitored infrastructure</div>}
+        {!useSavedReports && routes?.accessible?.evidence?.status === 'verified' && <div className="planner-evidence"><EvidenceBadge state="verified" /> Monitored infrastructure</div>}
         {routes?.uncertain_alternative && <div className="route-choice uncertain-choice">
           <span className="route-swatch" /><div><b>Uncertain alternative</b><span>Preview only</span></div>
           <strong>{metres(routes.uncertain_alternative.distance)}</strong>
