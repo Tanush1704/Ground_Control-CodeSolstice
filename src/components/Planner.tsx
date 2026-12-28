@@ -1,19 +1,21 @@
 import {
-  ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
+  Armchair, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
   Play, RotateCcw, Route as RouteIcon, Timer,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { MobilitySettings } from './MobilitySettings'
-import { nodes } from '../simulation/mall'
+import { duration, featureById, nodes } from '../simulation/mall'
+import { currentRest } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
 const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
-export function Planner({ compare, toggleCompare }: { compare: boolean; toggleCompare: () => void }) {
-  const { start, end, routes, status, speed, loading, error, notice, approachDistance, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
+export function Planner({ compare, toggleCompare, loadEndurance }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void }) {
+  const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, routes: state.routes, status: state.status,
-    speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance,
+    speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance, approachSeconds: state.approachSeconds,
+    resting: currentRest(state.motion)?.feature,
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
     playable: state.status !== 'blocked' && Boolean(state.motion.legs[state.motion.index]),
   })))
@@ -53,6 +55,7 @@ export function Planner({ compare, toggleCompare }: { compare: boolean; toggleCo
         <button className="compare-toggle" aria-expanded={compare} aria-controls="profile-comparison-slot" onClick={toggleCompare}>
           <GitCompareArrows size={15} /> Compare profiles <ChevronDown size={14} />
         </button>
+        <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
@@ -69,6 +72,13 @@ export function Planner({ compare, toggleCompare }: { compare: boolean; toggleCo
           <div><b>Accessible</b><span>{routeBlocked ? '' : 'Verified path'}</span></div>
           <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
+        {routes?.accessible?.duration_seconds !== undefined && <div className="journey-estimate">
+          <span><Timer size={14} /><b>{duration(routes.accessible.duration_seconds + approachSeconds)}</b> estimated</span>
+          {!!routes.accessible.rests?.length && <span><Armchair size={14} />{routes.accessible.rests.length} {routes.accessible.rests.length === 1 ? 'rest' : 'rests'}</span>}
+        </div>}
+        {!!routes?.accessible?.rests?.length && <ol className="journey-rests" aria-label="Scheduled rests">
+          {routes.accessible.rests.map(stop => <li key={stop.index}><Armchair size={14} /><span>{featureById[stop.feature].label}</span><b>{duration(stop.seconds)}</b></li>)}
+        </ol>}
         <div className={'route-note' + (error || (routeBlocked) ? ' danger' : '')} aria-live="polite">
           {error || (routeBlocked) ? <CircleAlert size={15} /> : <ArrowDownRight size={15} />}
           <span>{error || (loading ? 'Calculating routes…' : notice || routes?.explanation || 'Choose an origin and destination.')}</span>
@@ -81,6 +91,9 @@ export function Planner({ compare, toggleCompare }: { compare: boolean; toggleCo
         </details>}
       </section>
       <section className="planner-playback">
+        {resting && (status === 'running' || status === 'paused') && <p className="rest-progress"><Armchair size={15} />
+          {status === 'paused' ? 'Rest paused at ' : 'Resting at '}{featureById[resting].label}
+        </p>}
         <div className="playback-actions">
           <button className="primary-button" onClick={play} disabled={loading || Boolean(error) || !playable}>
             {status === 'running' ? <Pause size={15} fill="currentColor" /> : status === 'arrived' ? <Flag size={15} /> : <Play size={14} fill="currentColor" />}{buttonText}
