@@ -5,9 +5,9 @@ from math import hypot
 from typing import Literal
 
 from .accessibility import Mobility
-from .endurance import RESTS, suitability, walking_mm
+from .endurance import suitability, walking_mm
 from .evidence import EvidenceSnapshot
-from .mall_graph import FEATURES, GRAPH, closed_feature, edge_blockers, encode_leg, feature_available
+from .mall_graph import building, closed_feature, edge_blockers, encode_leg, feature_available
 from .personalized import Decision, PersonalRouter, Restrictions, metres, place
 from .routing import route
 
@@ -50,7 +50,7 @@ def dependencies(plan: dict) -> dict[str, list[int]]:
 
 def why_no_recovery(planner: PersonalRouter, point: Checkpoint, end: str) -> str:
     if alternative := planner.uncertain_alternative(point.node, end, point.previous, point.walked, None):
-        uncertain = [FEATURES[key]["label"] for key, state in alternative["evidence"]["features"].items() if state != "verified"]
+        uncertain = [building().features[key]["label"] for key, state in alternative["evidence"]["features"].items() if state != "verified"]
         return "No verified recovery. The possible route relies on uncertain evidence for " + ", ".join(uncertain) + "."
     open_path = route(point.node, end, None, planner.changes)
     if open_path is None:
@@ -113,7 +113,7 @@ class ResiliencePlanner:
                     "reason": None if fallback else why_no_recovery(self.planner(feature), point, end),
                 })
             failures.append({
-                "id": feature, "label": FEATURES[feature]["label"], "last_use": max(uses),
+                "id": feature, "label": building().features[feature]["label"], "last_use": max(uses),
                 "single_point": any(check["recovery_distance"] is None for check in checks), "checks": checks,
             })
         return failures
@@ -160,7 +160,7 @@ class ResiliencePlanner:
                             zip([previous, *plan["nodes"]], plan["nodes"], plan["nodes"][1:]))
             seating_cost = 0
             if self.profile.preferences.prefer_seating and not any(
-                node in RESTS and suitability(RESTS[node], self.profile, self.changes, self.evidence) is None for node in plan["nodes"]
+                node in building().rests and suitability(building().rests[node], self.profile, self.changes, self.evidence) is None for node in plan["nodes"]
             ):
                 seating_cost = 8
             rest_cost = plan["rest_seconds"] * self.profile.endurance.speed
@@ -204,7 +204,7 @@ def recovery_prefixes(segment: Segment, profile: Mobility, changes: dict[str, bo
     a, b = segment.source, segment.target
     leg = encode_leg(a, b)
     leg["walking_distance"] = walking_mm(leg) / 1000
-    edge = GRAPH[a][b]
+    edge = building().graph[a][b]
     survey = edge.get("survey") or {}
     features = (*edge_blockers(edge), *((leg["boarding"],) if leg["boarding"] else ()))
     closed = bool(edge["obstacle"] or any(not feature_available(feature, changes, evidence) for feature in features))
@@ -237,7 +237,7 @@ def validate_itinerary(plan: dict, planner: PersonalRouter, previous: str | None
         if limit is not None and point.walked > limit + .0005:
             issues.append(Decision(place(point.node), "walking_endurance", "exceeds the continuous walking limit."))
         if point.index in recorded:
-            seat = RESTS.get(point.node)
+            seat = building().rests.get(point.node)
             if not seat or seat["feature"] != recorded[point.index]["feature"] or suitability(seat, planner.profile, planner.changes, planner.evidence):
                 issues.append(Decision(place(point.node), "rest_unsuitable", "does not offer a suitable, available rest."))
     return list(dict.fromkeys(issues))
