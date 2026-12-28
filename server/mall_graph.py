@@ -8,7 +8,9 @@ import networkx as nx
 
 from .evidence import EvidenceSnapshot, InfrastructureState
 
-MALL = json.loads((Path(__file__).resolve().parents[1] / "data" / "mall.json").read_text())
+DATA = Path(__file__).resolve().parents[1] / "data"
+MALL = json.loads((DATA / "mall.json").read_text())
+SCANNER_LANDMARKS = json.loads((DATA / "scanner-landmarks.json").read_text())
 NODES = {node["id"]: node for node in MALL["nodes"]}
 FEATURES = {feature["id"]: feature for feature in MALL["features"]}
 DEFAULTS = {id_: feature["available"] for id_, feature in FEATURES.items()}
