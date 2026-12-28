@@ -1,22 +1,23 @@
-import { Component, Suspense, useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Component, Suspense, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import type { OrthographicCamera } from 'three'
+import { OrthographicCamera } from 'three'
 import { Building2, BookOpen, DoorOpen, Utensils, type LucideIcon } from 'lucide-react'
+import { VisitorCamera } from './VisitorCamera'
 import { MallGeometry } from './MallGeometry'
 import { MapLabel, MapOverlay } from './MapLabel'
-import { floorY, positionOf, type Floor } from '../simulation/mall'
+import { floorY, positionOf, type CameraMode, type Floor, type SceneFloor } from '../simulation/mall'
 
 export type CameraView = 'iso' | 'top'
 export type ViewCommand = { action: 'in' | 'out' | 'reset'; sequence: number }
 
-function CameraRig({ floor, view, command }: { floor: Floor; view: CameraView; command: ViewCommand }) {
+function CameraRig({ floor, view, command }: { floor: SceneFloor; view: CameraView; command: ViewCommand }) {
   const { camera, size, controls, invalidate } = useThree()
   const orthographic = camera as OrthographicCamera
   const fit = useCallback(() => {
     const orbit = controls as { target: { set: (x: number, y: number, z: number) => void }; update: () => void } | null
     if (!orbit) return
-    const centerY = floor === 'all' ? 2.85 : floorY(floor, floor) + .4
+    const centerY = typeof floor === 'number' ? floorY(floor, floor) + .4 : 2.85
     const centerZ = floor === 1 ? -1.6 : -.4
     if (view === 'iso') camera.position.set(28, centerY + 32, centerZ + 41)
     else camera.position.set(0, centerY + 55, centerZ + .01)
@@ -59,7 +60,23 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function Scene({ floor, view, command, proposed = false, children }: { floor: Floor; view: CameraView; command: ViewCommand; proposed?: boolean; children?: ReactNode }) {
+function SceneReady({ onReady }: { onReady: (ready: boolean) => void }) {
+  const shown = useRef(false)
+  useFrame(() => {
+    if (shown.current) return
+    shown.current = true
+    requestAnimationFrame(() => onReady(true))
+  })
+  return null
+}
+
+export function Scene({ floor, mode, view, command, proposed = false, onReady, children }: { floor: SceneFloor; mode: CameraMode; view: CameraView; command: ViewCommand; proposed?: boolean; onReady: (ready: boolean) => void; children?: ReactNode }) {
+  const [baseCamera] = useState(() => {
+    const camera = new OrthographicCamera(0, 0, 0, 0, .1, 150)
+    camera.position.set(28, 35, 41)
+    camera.lookAt(0, 0, 0)
+    return camera
+  })
   return (
     <SceneBoundary>
       <MapOverlay>
@@ -68,11 +85,12 @@ export function Scene({ floor, view, command, proposed = false, children }: { fl
           shadows
           dpr={[1, 1.65]}
           frameloop="demand"
-          camera={{ position: [28, 35, 41], zoom: 17, near: .1, far: 150 }}
+          camera={baseCamera}
           gl={{ alpha: true, antialias: true }}
           aria-label="Interactive 3D model of Grandview Mall"
         >
           <Suspense fallback={null}>
+            <SceneReady onReady={onReady} />
             <hemisphereLight args={['#fffaf0', '#808e81', 2.48]} />
             <directionalLight
               position={[-13, 37, 19]} intensity={2.5} color="#fff7e6" castShadow
@@ -86,10 +104,11 @@ export function Scene({ floor, view, command, proposed = false, children }: { fl
               <planeGeometry args={[160, 160]} />
               <shadowMaterial transparent opacity={.13} />
             </mesh>
-            <CameraRig floor={floor} view={view} command={command} />
+            {mode === 'overview' && <CameraRig floor={floor} view={view} command={command} />}
+            <VisitorCamera mode={mode} />
             <MallGeometry floor={floor} proposed={proposed} />
-            {floor === 0 && <PlaceTag id="exit" floor={floor} icon={DoorOpen} label="East exit" />}
-            {floor !== 0 && <>
+            {mode === 'overview' && floor === 0 && <PlaceTag id="exit" floor={floor} icon={DoorOpen} label="East exit" />}
+            {mode === 'overview' && floor !== 0 && floor !== 'building' && <>
               <PlaceTag id="books" floor={floor} icon={BookOpen} label="Bookshop" />
               <PlaceTag id="food" floor={floor} icon={Utensils} label="Food court" />
             </>}
