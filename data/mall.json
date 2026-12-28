@@ -1,6 +1,7 @@
 {
   "name": "Grandview Mall",
   "floorHeight": 4.6,
+  "elevatorSeconds": 12,
   "width": 32,
   "depth": 22,
   "floors": [
@@ -51,7 +52,10 @@
     {"id": "lounge_hall", "floor": 1, "x": -11.5, "z": 1.7, "turnClearance": 0.94, "wayfinding": "Lounge stair landing"},
     {"id": "lounge_ramp", "floor": 1, "x": -8.1, "z": 4.03, "turnClearance": 1.55, "wayfinding": "Lounge ramp approach"},
     {"id": "lounge_ramp_landing", "floor": 1, "x": -11.5, "z": 4.03, "turnClearance": 1.62, "wayfinding": "Lounge ramp landing", "elevation": 0.2222},
-    {"id": "upper_exit", "label": "Emergency exit", "floor": 1, "x": 15.6, "z": -1, "kind": "exit", "destination": true, "turnClearance": 2.4}
+    {"id": "upper_exit", "label": "Emergency exit", "floor": 1, "x": 15.6, "z": -1, "kind": "exit", "destination": true, "turnClearance": 2.4},
+    {"id": "west_bench_approach", "floor": 0, "x": -7.5, "z": 4.6, "turnClearance": 1.6, "wayfinding": "West concourse bench"},
+    {"id": "garden_bench_approach", "floor": 0, "x": 6, "z": 4.4, "turnClearance": 1.6, "wayfinding": "Garden seating"},
+    {"id": "east_bench_approach", "floor": 0, "x": 11.8, "z": 1.65, "turnClearance": 1.6, "wayfinding": "East concourse bench"}
   ],
   "edgeDefaults": {
     "width": 2.4,
@@ -112,7 +116,10 @@
     {"from": "lounge_hall", "to": "lounge", "stairs": true, "survey": {"clearWidth": 0.85, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "stairs", "stepCount": 4, "door": "lounge"}},
     {"from": "books_hall", "to": "lounge_ramp", "survey": {"clearWidth": 2.4, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage"}},
     {"from": "lounge_ramp", "to": "lounge_ramp_landing", "feature": "proposed_ramp", "gradient": 0.063, "distance": 3.6, "surface": "rubber", "survey": {"kind": "ramp", "fixture": "proposed_ramp"}},
-    {"from": "lounge_ramp_landing", "to": "lounge", "feature": "proposed_ramp", "survey": {"clearWidth": 2.4, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage", "door": "lounge"}}
+    {"from": "lounge_ramp_landing", "to": "lounge", "feature": "proposed_ramp", "survey": {"clearWidth": 2.4, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage", "door": "lounge"}},
+    {"from": "south", "to": "west_bench_approach", "survey": {"clearWidth": 1.6, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage"}},
+    {"from": "cafe_hall", "to": "garden_bench_approach", "survey": {"clearWidth": 1.6, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage"}},
+    {"from": "east_south", "to": "east_bench_approach", "survey": {"clearWidth": 1.6, "threshold": 0, "gradient": 0, "surface": "tile", "kind": "passage"}}
   ],
   "features": [
     {"id": "west_lift", "label": "West elevator", "type": "elevator", "available": true},
@@ -121,7 +128,10 @@
     {"id": "east_corridor", "label": "East corridor", "type": "corridor", "available": true},
     {"id": "washroom_ramp", "label": "Washroom ramp", "type": "ramp", "available": true},
     {"id": "temporary_obstacle", "label": "Atrium passage", "type": "obstacle", "available": true},
-    {"id": "proposed_ramp", "label": "Lounge ramp", "type": "proposed", "available": false}
+    {"id": "proposed_ramp", "label": "Lounge ramp", "type": "proposed", "available": false},
+    {"id": "west_bench", "label": "West concourse bench", "type": "rest", "available": true},
+    {"id": "garden_bench", "label": "Garden seating", "type": "rest", "available": true},
+    {"id": "east_bench", "label": "East concourse bench", "type": "proposed_rest", "available": false}
   ],
   "rooms": [
     {"id": "fashion", "floor": 0, "x": -9.65, "z": -7.4, "width": 11.3, "depth": 6.5, "door": -7.6, "theme": "retail", "color": "#e3d0b6", "opening": {"type": "open", "clearWidth": 1.85, "threshold": 0.018}},
@@ -139,6 +149,17 @@
     "end": "cinema",
     "profile": "wheelchair"
   },
+  "enduranceDemo": {
+    "start": "entrance",
+    "end": "cafe",
+    "profile": "elderly",
+    "maxDistance": 16
+  },
+  "restAreas": [
+    {"feature": "west_bench", "node": "west_bench_approach", "offset": [0, 1.12], "rotation": 0, "back": true, "armrests": true, "aidSpace": 1.2},
+    {"feature": "garden_bench", "node": "garden_bench_approach", "offset": [0, 1.12], "rotation": 0, "back": true, "armrests": false, "aidSpace": 1.2},
+    {"feature": "east_bench", "node": "east_bench_approach", "offset": [1.12, 0], "rotation": 90, "back": true, "armrests": true, "aidSpace": 1.2}
+  ],
   "accessibility": {
     "measurementNote": "Synthetic dimensions in metres, keyed to the procedural mall. A null value means unmeasured.",
     "exit": {
