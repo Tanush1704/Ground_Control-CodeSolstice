@@ -522,3 +522,15 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
   .scanner-review { grid-template-columns: minmax(0, 1fr); }
   .scanner-sample { flex: 1 1 100%; min-width: 0; }
 }
+
+.community-list { display: grid; gap: 8px; margin: 8px 0; }
+.community-list li { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.community-list small { color: var(--quiet); }
+.community-list .evidence-badge { justify-self: start; }
+#community-reports .evidence-form fieldset { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr)); align-items: end; gap: 8px; width: 100%; min-width: 0; }
+#community-reports button, #community-reports select, #community-reports input:not([type=checkbox]) { min-height: 44px; }
+.map-evidence-marker.community-marker { background: var(--lavender); color: var(--ink-deep); }
+
+.community-demo-steps { list-style: decimal; padding-inline-start: 20px; margin-block: 8px; }
+.community-demo-steps a { text-decoration: underline; }
+#community-reports { min-width: 0; grid-template-columns: minmax(0, 1fr); }
