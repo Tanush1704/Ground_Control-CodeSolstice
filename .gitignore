@@ -1,0 +1,42 @@
+# Dependencies and virtual environments
+node_modules/
+.venv/
+venv/
+env/
+.virtualenv/
+
+# Local environment and credentials
+.env
+.env.*
+*.env
+.envrc
+.npmrc
+.pypirc
+secrets/
+.secrets/
+secrets.*
+credentials.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Build and test output
+dist/
+build/
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+*.tsbuildinfo
+
+# Caches and local metadata
+.cache/
+.vite/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+.DS_Store
