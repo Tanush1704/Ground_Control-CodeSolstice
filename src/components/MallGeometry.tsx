@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Group, InstancedMesh, MathUtils, Object3D } from 'three'
+import { Group, InstancedMesh, MathUtils, Object3D, Shape as ThreeShape } from 'three'
 import { palette } from '../palette'
 import { FloorFinish, MallSigns, Sign } from './MallFinishes'
 import { liftDoorOffset, makeFloor, type Shape } from '../simulation/geometry'
-import { floorY, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
+import { floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
 import { motionFloor, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
@@ -85,8 +85,9 @@ function VerticalLinks({ floor }: { floor: SceneFloor }) {
           </mesh>
         </group>,
       )}
-      {[-11, 11].flatMap(x => [-.92, .92].map(dx =>
-        <Block key={x + dx} at={[x + dx, y / 2, -2.60]} size={[.09, y, .09]} color="#9bb9a8" />,
+      {lifts.flatMap(([key, lift]) => [-1, 1].map(side =>
+        <Block key={key + side} at={[lift.x + side * (lift.cabinWidth / 2 + .04), y / 2, lift.front - lift.cabinDepth]}
+          size={[.07, y, .07]} color="#9bb9a8" />,
       ))}
     </group>
   )
@@ -100,7 +101,8 @@ export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed:
           {batches.map(([key, shapes]) => <Batch key={key} shapes={shapes} />)}
           {stone.map(shape => <FloorFinish key={shape.at.join(':')} shape={shape} />)}
           <MallSigns level={level} />
-          {level === 1 && proposed && <ProposedRamp />}
+          {level === 0 && <RampVisual ramp={ramps.washroom_ramp} />}
+          {level === 1 && proposed && <RampVisual ramp={ramps.proposed_ramp} handrails />}
           {floor === 'building' && level === 1 && <SoffitLights />}
         </group>
       ))}
@@ -110,13 +112,39 @@ export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed:
   )
 }
 
-function ProposedRamp() {
-  return <group>
-    <Block at={[-9.8, .052, 4.03]} size={[3.4, .104, 1.25]} color="#9aab7c" />
-    {[-.6, .6].map(offset => <group key={offset}>
-      <Block at={[-9.8, .11, 4.03 + offset]} size={[3.4, .025, .06]} color={palette.lime} />
-      <Block at={[-9.18, .34, 4.03 + offset]} size={[2.16, .05, .045]} color={palette.ink} />
-      {[-10.2, -8.2].map(x => <Block key={x} at={[x, .18, 4.03 + offset]} size={[.035, .35, .035]} color={palette.ink} />)}
+function RampVisual({ ramp, handrails = false }: { ramp: typeof ramps.washroom_ramp; handrails?: boolean }) {
+  const start = nodes[ramp.from], end = nodes[ramp.to]
+  const run = Math.hypot(end.x - start.x, end.z - start.z)
+  const section = useMemo(() => {
+    const shape = new ThreeShape()
+    shape.moveTo(0, 0)
+    shape.lineTo(run, 0)
+    shape.lineTo(run, ramp.rise)
+    shape.lineTo(0, ramp.threshold)
+    shape.closePath()
+    return shape
+  }, [run, ramp.rise, ramp.threshold])
+  const width = ramp.clearWidth
+  const grade = (ramp.rise - ramp.threshold) / run
+  const surfaceY = (x: number) => ramp.threshold + x * grade
+  const rotation = Math.atan2(start.z - end.z, end.x - start.x)
+  return <group position={[start.x, 0, start.z]} rotation-y={rotation}>
+    <mesh position-z={-width / 2} receiveShadow>
+      <extrudeGeometry args={[section, { depth: width, bevelEnabled: false }]} />
+      <meshStandardMaterial color="#879873" roughness={.9} />
+    </mesh>
+    {Array.from({ length: 9 }, (_, index) => {
+      const x = (index + 1) * run / 10
+      return <Block key={index} at={[x, surfaceY(x) + .003, 0]} size={[.02, .014, width - .04]} color="#c6cdb5" />
+    })}
+    {[-1, 1].map(side => <group key={side} position-z={side * (width / 2 + .025)}>
+      <mesh position={[run / 2, surfaceY(run / 2) + .026, 0]} rotation-z={Math.atan(grade)}>
+        <boxGeometry args={[run, .044, .038]} /><meshStandardMaterial color={palette.lime} />
+      </mesh>
+      {handrails && <>
+        <Block at={[run * .41, .33 + surfaceY(run * .41), 0]} size={[run * .62, .045, .044]} color={palette.ink} />
+        {[.15, .68].map(part => <Block key={part} at={[run * part, .165 + surfaceY(run * part), 0]} size={[.04, .33, .04]} color={palette.ink} />)}
+      </>}
     </group>)}
   </group>
 }
@@ -130,16 +158,21 @@ function SoffitLights() {
   </group>
 }
 
+type Lift = typeof mall.accessibility.lifts.west_lift
+
 function LiftPlatforms({ floor }: { floor: SceneFloor }) {
-  return <>{[-11, 11].map((x, index) =>
-    <LiftPlatform key={x} x={x} lift={index ? 'east_lift' : 'west_lift'} floor={floor} />,
+  return <>{lifts.map(([id, fixture]) =>
+    <LiftPlatform key={id} fixture={fixture} lift={id} floor={floor} />,
   )}</>
 }
 
-function LiftPlatform({ x, lift, floor }: { x: number; lift: string; floor: SceneFloor }) {
+function LiftPlatform({ fixture, lift, floor }: { fixture: Lift; lift: string; floor: SceneFloor }) {
   const resting = useRef<Group>(null)
   const moving = useRef<Group>(null)
   const cabinDoors = useRef<Group>(null)
+  const { x, front, cabinWidth, cabinDepth, clearWidth } = fixture
+  const center = front - cabinDepth / 2
+  const rear = front - cabinDepth
   useFrame(() => {
     const { motion } = useSimulator.getState()
     const leg = motion.legs[motion.index]
@@ -154,41 +187,44 @@ function LiftPlatform({ x, lift, floor }: { x: number; lift: string; floor: Scen
   return <>
     <group ref={resting}>
       {[0, 1].filter(level => showsFloor(floor, level)).map(level =>
-        <Block key={level} at={[x, floorY(level, floor) - .13, -2]} size={[1.78, .26, 1.32]} color="#bfd3c2" />,
+        <Block key={level} at={[x, floorY(level, floor) - .13, center]} size={[cabinWidth, .26, cabinDepth]} color="#bfd3c2" />,
       )}
     </group>
     {[0, 1].filter(level => showsFloor(floor, level)).map(level =>
-      <LiftDoors key={level} x={x} lift={lift} level={level} floor={floor} />,
+      <LiftDoors key={level} fixture={fixture} lift={lift} level={level} floor={floor} />,
     )}
     <group ref={moving} visible={false}>
-      <Block at={[x, -.13, -2]} size={[1.78, .26, 1.32]} color="#b1c9b7" />
-      <Block at={[x, 1, -2.62]} size={[1.78, 2, .13]} color="#c6d8cc" />
-      <Block at={[x, 2.07, -2]} size={[1.78, .08, 1.30]} color="#bcc9c0" />
-      <mesh position={[x, 2.015, -1.89]}>
-        <boxGeometry args={[1.18, .035, .15]} /><meshBasicMaterial color="#fff1d2" toneMapped={false} />
+      <Block at={[x, -.13, center]} size={[cabinWidth, .26, cabinDepth]} color="#b1c9b7" />
+      <Block at={[x, 1, rear - .03]} size={[cabinWidth + .1, 2, .06]} color="#c6d8cc" />
+      <Block at={[x, 2.07, center]} size={[cabinWidth + .1, .08, cabinDepth]} color="#bcc9c0" />
+      <mesh position={[x, 2.015, center]}>
+        <boxGeometry args={[cabinWidth - .25, .035, .15]} /><meshBasicMaterial color="#fff1d2" toneMapped={false} />
       </mesh>
-      {[-.83, .83].map(side => <group key={side}>
-        <Block at={[x + side, .98, -2.05]} size={[.09, 1.96, 1.1]} color="#aebfb5" />
-        <Block at={[x + side * .89, .88, -2.02]} size={[.055, .055, .83]} color={palette.ink} />
+      {[-1, 1].map(side => <group key={side}>
+        <Block at={[x + side * (cabinWidth / 2 + .035), .98, center]} size={[.07, 1.96, cabinDepth]} color="#aebfb5" />
+        <Block at={[x + side * (cabinWidth / 2 - .062), .88, center]} size={[.055, .055, cabinDepth - .37]} color={palette.ink} />
       </group>)}
       <group ref={cabinDoors}>
-        {[-.394, .394].map(side => <group key={side} position={[x + side, 1, -1.365]}>
+        {[-1, 1].map(side => <group key={side} position={[x + side * clearWidth / 4, 1, front - .02]}>
           <mesh>
-            <boxGeometry args={[.79, 1.99, .046]} /><meshStandardMaterial color="#c3cbc8" metalness={.28} roughness={.44} />
+            <boxGeometry args={[clearWidth / 2, 1.99, .038]} /><meshStandardMaterial color="#c3cbc8" metalness={.28} roughness={.44} />
           </mesh>
-          <mesh position={[0, -.71, -.026]}>
-            <boxGeometry args={[.74, .17, .012]} /><meshStandardMaterial color="#758780" metalness={.25} roughness={.51} />
+          <mesh position={[0, -.71, -.023]}>
+            <boxGeometry args={[clearWidth / 2 - .036, .17, .012]} /><meshStandardMaterial color="#758780" metalness={.25} roughness={.51} />
           </mesh>
         </group>)}
-        <Sign label={lift === 'west_lift' ? 'West lift' : 'East lift'} width={.43} height={.115}
-          at={[x - .37, 1.30, -1.394]} facing={-1} accent={palette.lime} />
+        <Sign label={lift === 'west_lift' ? 'West lift' : 'East lift'} width={clearWidth / 3} height={.105}
+          at={[x - clearWidth / 4, 1.30, front - .045]} facing={-1} accent={palette.lime} />
       </group>
     </group>
   </>
 }
 
-function LiftDoors({ x, lift, level, floor }: { x: number; lift: string; level: number; floor: SceneFloor }) {
+function LiftDoors({ fixture, lift, level, floor }: { fixture: Lift; lift: string; level: number; floor: SceneFloor }) {
   const group = useRef<Group>(null)
+  const { x, front, clearWidth, cabinWidth } = fixture
+  const closed = clearWidth / 4
+  const open = clearWidth / 2 + closed + .02
   const available = useSimulator(state => state.changes[lift] !== false)
   useFrame(({ invalidate }, delta) => {
     const { motion } = useSimulator.getState()
@@ -197,26 +233,23 @@ function LiftDoors({ x, lift, level, floor }: { x: number; lift: string; level: 
     const arriving = motionFloor(motion) === level
     const clearing = Boolean(leg?.exitOnly && leg.edge.elevator === lift)
     const { displacement, immediate } = liftDoorOffset(px - x, pz, arriving, available, clearing)
+    const goal = displacement > .5 ? open : closed
     const [left, right] = group.current!.children
-    const offset = immediate ? displacement : MathUtils.damp(right.position.x, displacement, 13, Math.min(delta, .06))
+    const offset = immediate ? goal : MathUtils.damp(right.position.x, goal, 13, Math.min(delta, .06))
     left.position.x = -offset
     right.position.x = offset
-    if (Math.abs(offset - displacement) > .008) invalidate()
+    if (Math.abs(offset - goal) > .008) invalidate()
   }, -.75)
-  return <group position={[x, floorY(level, floor), -1.29]}>
+  return <group position={[x, floorY(level, floor), front]}>
     <group ref={group}>
-      {[-1, 1].map(side => <group key={side} position-x={side * .41}>
-        <mesh position-y={.995} castShadow receiveShadow>
-          <boxGeometry args={[.8, 1.98, .047]} />
+      {[-1, 1].map(side => <group key={side} position-x={side * closed}>
+        <mesh position={[0, .995, -.05]} castShadow receiveShadow>
+          <boxGeometry args={[clearWidth / 2 - .012, 1.98, .04]} />
           <meshStandardMaterial color="#a4b0aa" metalness={.42} roughness={.38} />
-        </mesh>
-        <mesh position={[side * -.31, 1.03, .024]}>
-          <boxGeometry args={[.023, 1.7, .01]} />
-          <meshStandardMaterial color="#e4eae4" metalness={.36} roughness={.31} />
         </mesh>
       </group>)}
     </group>
-    <mesh position={[.95, 1.29, .086]}>
+    <mesh position={[cabinWidth / 2 + .01, 1.29, .086]}>
       <boxGeometry args={[.078, .045, .02]} />
       <meshBasicMaterial color={available ? palette.lime : palette.coral} toneMapped={false} />
     </mesh>
