@@ -5,6 +5,7 @@ from .accessibility import Mobility
 from .endurance import RESTS
 from .evidence import EvidenceSnapshot
 from .mall_graph import GRAPH
+from .personalized import Restrictions
 from .resilience import ResiliencePlanner, Segment, Strategy, recovery_prefixes, validate_itinerary
 from .routing import route
 
@@ -16,8 +17,9 @@ class SegmentRequest(BaseModel):
 
 
 def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str | None, walked: float,
-           strategy: Strategy, segment: SegmentRequest | None, evidence: EvidenceSnapshot | None = None):
-    engine = ResiliencePlanner(profile, changes, evidence)
+           strategy: Strategy, segment: SegmentRequest | None, evidence: EvidenceSnapshot | None = None,
+           restrictions: Restrictions = Restrictions()):
+    engine = ResiliencePlanner(profile, changes, evidence, restrictions)
     if segment is not None:
         if not GRAPH.has_edge(segment.source, segment.target):
             raise HTTPException(status_code=422, detail="The current segment must be a mall connection")
@@ -58,20 +60,26 @@ def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str
 
 
 def locked_fallbacks(profile: Mobility, nodes: list[str], changes: dict, previous: str | None, walked: float,
-                     rests: dict[int, str], strategy: Strategy, evidence: EvidenceSnapshot | None = None):
+                     rests: dict[int, str], strategy: Strategy, evidence: EvidenceSnapshot | None = None,
+                     restrictions: Restrictions = Restrictions()):
     if any(not GRAPH.has_edge(a, b) for a, b in zip(nodes, nodes[1:])) or (previous and not GRAPH.has_edge(previous, nodes[0])):
         raise HTTPException(status_code=422, detail="The remaining itinerary must follow the mall graph")
-    stops = []
-    for index, feature in rests.items():
-        if not 0 <= index < len(nodes) or RESTS.get(nodes[index], {}).get("feature") != feature:
-            raise HTTPException(status_code=422, detail="A scheduled rest must be at the matching approach")
-        stops.append({"index": index, "node": nodes[index], "feature": feature, "seconds": profile.endurance.rest_seconds})
-    engine = ResiliencePlanner(profile, changes, evidence)
+    stops = itinerary_stops(profile, nodes, rests)
+    engine = ResiliencePlanner(profile, changes, evidence, restrictions)
     planner = engine.planner()
-    plan = planner.describe_route(nodes, sorted(stops, key=lambda stop: stop["index"]), previous)
+    plan = planner.describe_route(nodes, stops, previous)
     if validate_itinerary(plan, planner, previous, walked):
         return None
     shortest = engine.choose(nodes[0], nodes[-1], previous, walked, "metres")
     if shortest is None:
         return None
     return engine.report(plan, engine.evaluate(plan, previous, walked), shortest, 1, strategy)
+
+
+def itinerary_stops(profile: Mobility, nodes: list[str], rests: dict[int, str]) -> list[dict]:
+    stops = []
+    for index, feature in rests.items():
+        if not 0 <= index < len(nodes) or RESTS.get(nodes[index], {}).get("feature") != feature:
+            raise HTTPException(status_code=422, detail="A scheduled rest must be at the matching approach")
+        stops.append({"index": index, "node": nodes[index], "feature": feature, "seconds": profile.endurance.rest_seconds})
+    return sorted(stops, key=lambda stop: stop["index"])
