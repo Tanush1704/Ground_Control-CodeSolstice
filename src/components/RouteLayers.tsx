@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
-import { Accessibility, ArrowDownUp, CircleAlert, DoorOpen, Flag, Footprints, MapPin, PersonStanding, TriangleAlert } from 'lucide-react'
+import { Accessibility, Armchair, ArrowDownUp, CircleAlert, DoorOpen, Flag, Footprints, MapPin, PersonStanding, TriangleAlert } from 'lucide-react'
 import { Group, Vector3 } from 'three'
 import { palette } from '../palette'
 import { useShallow } from 'zustand/react/shallow'
 import { MapLabel } from './MapLabel'
 import type { Metrics } from '../simulation/api'
-import { defaultFeatures, features, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
-import { legVector, motionFloor, motionPosition } from '../simulation/motion'
+import { defaultFeatures, featureById, features, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
+import { currentRest, legVector, motionFloor, motionPosition } from '../simulation/motion'
 import { profileById } from '../simulation/mobility'
 import { useSimulator } from '../simulation/store'
 
@@ -88,6 +88,34 @@ function LiftTags({ floor }: { floor: SceneFloor }) {
   })
 }
 
+function RestTags({ floor }: { floor: SceneFloor }) {
+  const { changes, itinerary, exclusions, showSeats } = useSimulator(useShallow(state => ({
+    changes: state.changes, itinerary: state.routes?.accessible?.rests, exclusions: state.routes?.exclusions,
+    showSeats: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating,
+  })))
+  if (!showSeats) return null
+
+  return <>{mall.restAreas.map(site => {
+    if (!showsFloor(floor, nodes[site.node].floor)) return null
+    const feature = featureById[site.feature]
+    const available = changes[site.feature] ?? feature.available
+    const stop = itinerary?.some(rest => rest.feature === site.feature)
+    const [x, y, z] = positionOf(site.node, floor, .11)
+    const unsuitable = available && exclusions?.some(item => item.code === 'rest_unsuitable' && item.name === feature.label)
+    const blocked = unsuitable || !available && feature.available
+    const label = feature.label + (unsuitable ? ' unsuitable' : available ? '' : feature.available ? ' unavailable' : ' proposed')
+    const color = stop ? palette.lime : blocked ? palette.coral : available ? palette.lavender : palette.unknown
+    return <group key={site.feature}>
+      <Dot position={[x, y, z]} color={color} />
+      <MapLabel position={[x, y + .79, z]} layer={24}>
+        <span className={'map-tag seat-tag' + (stop ? ' planned' : '') + (blocked ? ' offline' : '')}>
+          <Armchair size={14} />{stop ? 'Rest · ' : ''}{label}
+        </span>
+      </MapLabel>
+    </group>
+  })}</>
+}
+
 export function Barriers({ floor }: { floor: SceneFloor }) {
   const changes = useSimulator(state => state.changes)
   return mall.edges.map(edge => {
@@ -151,7 +179,8 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
     simulation.tick(delta)
     const motion = useSimulator.getState().motion
     const leg = motion.legs[motion.index]
-    const moving = simulation.status === 'running' && !simulation.loading
+    const playing = simulation.status === 'running' && !simulation.loading
+    const moving = playing && !currentRest(motion)
     if (leg) {
       const vector = legVector(leg)
       if (Math.hypot(vector.x, vector.z) > .01) facing.rotation.y = Math.atan2(vector.x, vector.z)
@@ -167,7 +196,7 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
     const stride = moving && leg && !leg.edge.elevator ? Math.sin(clock.elapsedTime * 9 * simulation.speed) * .34 : 0
     if (left.current) left.current.rotation.x = stride
     if (right.current) right.current.rotation.x = -stride
-    if (moving) invalidate()
+    if (playing) invalidate()
   }, -1)
 
   return (
@@ -282,7 +311,7 @@ export function RouteLayers({ floor, navigation, metrics, first, showLabels, sho
         {showLabels && <Anchors floor={floor} />}
       </>}
       {!navigation && metrics && <AnalysisMarkers floor={floor} metrics={metrics} />}
-      {showLabels && <LiftTags floor={floor} />}
+      {showLabels && <><LiftTags floor={floor} /><RestTags floor={floor} /></>}
       <Barriers floor={floor} />
       <Visitor floor={floor} show={navigation && !first} marker={showLabels} />
     </>
