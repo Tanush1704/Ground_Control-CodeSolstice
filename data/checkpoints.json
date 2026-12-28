@@ -1,0 +1,21 @@
+{
+  "entrance": "Main entrance",
+  "south": "Atrium reception",
+  "transfer_south": "South atrium junction",
+  "transfer_north": "North atrium junction",
+  "west_ground": "West elevator lobby",
+  "west_upper": "West elevator lobby",
+  "east_ground": "East elevator lobby",
+  "east_upper": "East elevator lobby",
+  "fashion_hall": "Fashion entrance",
+  "market_hall": "Market entrance",
+  "cafe_hall": "Garden café entrance",
+  "washroom_hall": "Washroom ramp approach",
+  "exit": "East exit",
+  "cinema_hall": "Cinema entrance",
+  "food_hall": "Food court entrance",
+  "books_hall": "Bookshop entrance",
+  "west_bench_approach": "West concourse bench",
+  "garden_bench_approach": "Garden seating",
+  "east_bench_approach": "East concourse bench"
+}
