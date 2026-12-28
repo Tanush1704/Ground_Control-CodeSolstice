@@ -21,10 +21,17 @@ export type Preferences = {
   avoid_manual_doors: boolean
   avoid_turns: boolean
   avoid_elevators: boolean
+  prefer_seating: boolean
 }
 
-export type Mobility = { preset: Profile; hard: HardConstraints; preferences: Preferences }
-type Preset = { id: Profile; label: string; speed: number; eyeHeight: number; avatar: Avatar } & Pick<Mobility, 'hard' | 'preferences'>
+export type Endurance = {
+  max_distance: number | null
+  speed: number
+  rest_seconds: number
+  rest_requirement: 'any_seat' | 'back_and_arms' | 'aid_space'
+}
+export type Mobility = { preset: Profile; hard: HardConstraints; preferences: Preferences; endurance: Endurance }
+type Preset = Omit<Mobility, 'preset'> & { id: Profile; label: string; speed: number; eyeHeight: number; avatar: Avatar }
 
 export const profiles = data as Preset[]
 export const profileById = Object.fromEntries(profiles.map(item => [item.id, item])) as Record<Profile, Preset>
@@ -38,12 +45,18 @@ export const limits = {
   step: { min: 0, max: 1, increment: .001 },
 } as const
 
+export const enduranceLimits = {
+  max_distance: { min: 1, max: 5000, increment: 1 },
+  speed: { min: .1, max: 4, increment: .05 },
+  rest_seconds: { min: 1, max: 1800, increment: 1 },
+} as const
+
 const key = 'groundcontrol.mobility.v1'
 export type ProfileEdits = Partial<Record<Profile, Mobility>>
 
 export function configured(preset: Profile, edits: ProfileEdits = {}): Mobility {
-  const { hard, preferences } = profileById[preset]
-  return edits[preset] ?? { preset, hard, preferences }
+  const { hard, preferences, endurance } = profileById[preset]
+  return edits[preset] ?? { preset, hard, preferences, endurance }
 }
 
 export function loadProfileEdits(): ProfileEdits {
@@ -71,7 +84,18 @@ export function loadProfileEdits(): ProfileEdits {
       for (const field of Object.keys(preferences) as (keyof Preferences)[]) {
         if (typeof item.preferences[field] === 'boolean') preferences[field] = item.preferences[field]
       }
-      edits[preset.id] = { preset: preset.id, hard, preferences }
+      const endurance = { ...defaults.endurance }
+      for (const field of Object.keys(enduranceLimits) as (keyof typeof enduranceLimits)[]) {
+        const value = item.endurance?.[field]
+        const { min, max } = enduranceLimits[field]
+        if (typeof value === 'number' && value >= min && value <= max &&
+          (field !== 'rest_seconds' || Number.isInteger(value))) endurance[field] = value
+      }
+      const requirement = item.endurance?.rest_requirement
+      if (requirement === 'any_seat' || requirement === 'back_and_arms' || requirement === 'aid_space') {
+        endurance.rest_requirement = requirement
+      }
+      edits[preset.id] = { preset: preset.id, hard, preferences, endurance }
     }
     return edits
   } catch {
