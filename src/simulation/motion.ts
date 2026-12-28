@@ -2,8 +2,8 @@ import { defaultFeatures, nodes, positionOf, type Changes, type Leg, type Positi
 
 export type PlaybackStatus = 'ready' | 'running' | 'paused' | 'arrived' | 'blocked'
 export type MotionLeg = { edge: Leg; from: number; to: number; exitOnly?: boolean }
-export type Motion = { legs: MotionLeg[]; index: number; progress: number; node: string }
-export const atNode = (node: string): Motion => ({ node, legs: [], index: 0, progress: 0 })
+export type Motion = { legs: MotionLeg[]; index: number; progress: number; node: string; previous?: string }
+export const atNode = (node: string, previous?: string): Motion => ({ node, legs: [], index: 0, progress: 0, previous })
 export const rawProgress = ({ from, to }: MotionLeg, progress: number) => from + (to - from) * progress
 export const legDistance = ({ edge, from, to }: MotionLeg) => edge.distance * Math.abs(to - from)
 
@@ -30,19 +30,20 @@ export function handoff(motion: Motion, changes: Changes) {
 }
 
 export function advance(motion: Motion, travel: number, changes: Changes): Motion {
-  let { progress, index, node } = motion
+  let { progress, index, node, previous } = motion
   while (motion.legs[index]) {
     const leg = motion.legs[index]
-    if (isClosed(leg.edge, changes) && !leg.exitOnly) return atNode(node)
+    if (isClosed(leg.edge, changes) && !leg.exitOnly) return atNode(node, previous)
     const length = legDistance(leg)
     const remaining = (1 - progress) * length
-    if (travel < remaining) return { ...motion, progress: progress + travel / length, index, node }
-    node = leg.to ? leg.edge.to : leg.edge.from
+    if (travel < remaining) return { ...motion, progress: progress + travel / length, index, node, previous }
+    previous = leg.to ? leg.edge.from : leg.edge.to
+    node = exitNode(leg)
     travel -= remaining
     index += 1
     progress = 0
   }
-  return { ...motion, progress, index, node }
+  return { ...motion, progress, index, node, previous }
 }
 
 export function motionPosition(motion: Motion, floor: SceneFloor): Position {
