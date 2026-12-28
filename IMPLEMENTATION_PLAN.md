@@ -51,3 +51,15 @@ The everyday user should not need to select a mobility preset or repeatedly ente
 - [x] **Phase D** — “Can you trust this route?” walkthrough and reproducible evidence cases in the benchmark dashboard.
 
 Remaining research includes provenance and source authentication, evidence persistence, time-of-arrival validity, and observations for modelled measurements beyond availability. Follow the permanent final-stage requirement only after the core development versions are complete.
+
+
+## V4.0 checkpoint navigation and recovery
+
+- [x] Start `development/v4` at `v3.5.0` in a separate worktree.
+- [x] Map visible landmarks to existing graph nodes. Keep simulation estimates and visitor confirmation distinct, and preserve the walking counter on manual correction.
+- [x] Route six recovery reasons through the existing personalised, endurance, evidence, and fallback engines. Preserve verified remaining routes when possible. Hold when a safe departure or a suitable alternative cannot be verified.
+- [x] Show checkpoint distance, relevant constraints, and optional spoken instructions in first person. Preserve third-person and overview.
+- [x] Add **What if I get lost?** and fixed checkpoint benchmarks. Audit the previous six stranded journeys using unchanged fixtures and evidence.
+- [x] Checkpoint as `v4.0.0` for local review.
+
+Remaining limitations include user-reported landmarks and walking estimates, a finite synthetic graph, and session-local disruption reports. Camera recognition, OCR, real-building positioning, and community reporting remain outside V4.0. The final-stage authentication, persistent mobility profiles, simplified User Mode and separate Judge/Demo Mode requirement above still applies.
