@@ -36,6 +36,16 @@ function App() {
     setDemoRevision(revision => revision + 1)
   }
 
+  function loadEndurance() {
+    useSimulator.getState().enduranceScenario()
+    setGuide(null)
+    setMode('navigation')
+    setCompare(false)
+    setCameraMode('overview')
+    setHeatmap(false)
+    setDemoRevision(revision => revision + 1)
+  }
+
   function openStep(step: number) {
     const state = useSimulator.getState()
     if (state.status === 'running') state.play()
@@ -132,7 +142,7 @@ function App() {
         </section>
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         <div className="simulation-layout">
-          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
