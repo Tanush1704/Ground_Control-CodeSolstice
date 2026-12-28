@@ -6,6 +6,7 @@ import type { CameraMode, Floor } from '../simulation/mall'
 import { currentRest } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
+import { EvidenceMarkers } from './EvidenceMarkers'
 import { HeatmapLegend, HeatmapOverlay } from './Heatmap'
 import { NavigationGuide } from './NavigationGuide'
 import { RouteLayers } from './RouteLayers'
@@ -18,8 +19,8 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const [floor, setFloor] = useState<Floor>('all')
   const [view, setView] = useState<CameraView>('iso')
   const [command, setCommand] = useState<ViewCommand>({ action: 'reset', sequence: 0 })
-  const { status, proposed, loading, resting, seating, disrupted, preview } = useSimulator(useShallow(state => ({
-    disrupted: Boolean(state.disruption), preview: Boolean(state.preview), status: state.status, resting: Boolean(currentRest(state.motion)),
+  const { status, proposed, loading, resting, seating, disrupted, preview, uncertain } = useSimulator(useShallow(state => ({
+    disrupted: Boolean(state.disruption), preview: Boolean(state.preview), uncertain: Boolean(state.routes?.uncertain_alternative), status: state.status, resting: Boolean(currentRest(state.motion)),
     seating: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating, proposed: Boolean(state.changes.proposed_ramp), loading: state.loading,
   })))
   const camera = (action: ViewCommand['action']) => setCommand(previous => ({ action, sequence: previous.sequence + 1 }))
@@ -40,6 +41,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
           {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
+          {overview && <EvidenceMarkers floor={sceneFloor} />}
           <RouteLayers floor={sceneFloor} navigation={navigation} metrics={metrics} first={actualMode === 'first'} showLabels={overview} showRoutes={showRoutes} />
         </Scene>
       </div>
@@ -64,6 +66,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
         {navigation && showRoutes && <>
           <span><i className="legend-line accessible" />Accessible</span>
           <span><i className="legend-line conventional" />Conventional</span>
+          {uncertain && <span><i className="legend-line uncertain-route" />Uncertain alternative</span>}
           {disrupted && <span><i className="legend-line before-disruption" />Original route</span>}
         </>}
         {!navigation && <span><i className="legend-line critical" />Critical link</span>}
