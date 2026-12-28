@@ -1,3 +1,4 @@
+import { activeBuilding } from './building'
 import { duration, featureById, features, lifts, mall, nodes, ramps, type Leg } from './mall'
 import { currentRest, exitNode, nextRest, legDistance, legVector, type Motion } from './motion'
 
@@ -45,8 +46,9 @@ export function nextInstruction(motion: Motion, end: string): Instruction {
 }
 
 export function accessibilityCue(leg: Leg): string | null {
-  const lift = lifts.find(([id]) => id === leg.boarding)?.[1]
-  if (lift && leg.boarding) return featureById[leg.boarding].label + ' door · ' + lift.clearWidth + ' m clear'
+  const id = leg.boarding ?? leg.elevator
+  const lift = lifts.find(([key]) => key === id)?.[1]
+  if (lift && id && lift.clearWidth != null) return featureById[id].label + ' door · ' + lift.clearWidth + ' m clear'
   const ramp = Object.entries(ramps).find(([id]) => id === leg.feature)?.[1]
   if (ramp) {
     const a = nodes[ramp.from], b = nodes[ramp.to]
@@ -54,6 +56,9 @@ export function accessibilityCue(leg: Leg): string | null {
     return 'Ramp · ' + grade.toFixed(1) + '% slope'
   }
   if (leg.stairs) return 'Steps ahead'
+  const connection = activeBuilding?.document?.connections.find(item => item.id === leg.feature)
+  if (connection?.kind === 'door') return connection.measurement === 'measured' && connection.width != null
+    ? 'Doorway · ' + connection.width + ' m clear' : 'Doorway ahead'
   const survey = mall.edges.find(edge =>
     (edge.from === leg.from && edge.to === leg.to) || (edge.from === leg.to && edge.to === leg.from))?.survey
   if (survey && 'door' in survey) {
