@@ -6,6 +6,7 @@ import {
 import { useShallow } from 'zustand/react/shallow'
 import { getAnalysis, type FeatureImpact } from '../simulation/api'
 import { defaultFeatures, features, nodes, profiles, type Feature } from '../simulation/mall'
+import { hasCommunitySource } from '../simulation/community'
 import { EvidenceBadge } from './EvidencePanel'
 import { MobilitySettings } from './MobilitySettings'
 import { useSimulator } from '../simulation/store'
@@ -150,6 +151,7 @@ function impactText(feature: FeatureImpact) {
 
 export function Dependencies({ result, loading }: AnalysisProps) {
   const impacts = result?.current.impacts ?? []
+  const activeEvidence = useSimulator(state => state.activeEvidenceSnapshot)
   const [selected, setSelected] = useState<string | null>(null)
   const endurance = useSimulator(state => state.mobility.endurance.max_distance !== null)
   const shown = impacts.filter(feature => feature.type === 'elevator' || feature.evidence_state || feature.lost.length ||
@@ -169,7 +171,7 @@ export function Dependencies({ result, loading }: AnalysisProps) {
             <span className={'dependency-icon ' + (feature.available ? '' : 'negative')}><Icon size={16} /></span>
             <span><strong>{feature.label}</strong><small>{impactText(feature)}</small></span>
             <span className={'dependency-status ' + (!feature.available ? 'negative' : '')}>
-              {feature.evidence_state ? <EvidenceBadge state={feature.evidence_state} /> : feature.available ? (feature.lost.length ? 'Critical' : 'Available') : featureStatus[feature.type][1]}
+              {feature.evidence_state ? <EvidenceBadge state={feature.evidence_state} community={hasCommunitySource(activeEvidence, feature.id)} /> : feature.available ? (feature.lost.length ? 'Critical' : 'Available') : featureStatus[feature.type][1]}
             </span>
             <ChevronDown size={15} className="dependency-chevron" />
           </button>
