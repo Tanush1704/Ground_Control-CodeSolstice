@@ -85,11 +85,11 @@ export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps
       </div>
       <p className="analysis-origin">From {nodes[start].label?.toLowerCase()} · {profiles.find(item => item.id === profile)?.label.toLowerCase()}</p>
       {error && <div className="route-note danger"><CircleAlert size={15} /><span>Analysis is unavailable.</span><button onClick={retry}>Retry <ArrowRight size={12} /></button></div>}
-      {!metrics || !baseline || !comparison ? <p className="analysis-loading" role="status">{error ? 'Start FastAPI to calculate metrics.' : 'Calculating accessibility…'}</p> : <>
+      {!metrics || !baseline || !comparison ? <p className="analysis-loading" role="status">{error ? 'Retry to calculate metrics.' : 'Calculating accessibility…'}</p> : <>
         <div className="reach-card">
           <span><Radar size={16} /> Destination reachability</span>
           <div className="reach-value">{metrics.reachability}<small>%</small><em className={delta < 0 ? 'negative' : ''}>{signed(delta, ' pp')}</em></div>
-          <div className="reach-bar"><span style={{ width: metrics.reachability + '%' }} /></div>
+          <div className="reach-bar"><span style={{ width: metrics.reachability + '%' }} /><i style={{ left: baseline.reachability + '%' }} aria-hidden="true" /></div>
           <div className="reach-context"><b>{metrics.reachable} of {metrics.total} destinations</b><span>Baseline {baseline.reachability}%</span></div>
         </div>
         <table className="comparison-table" aria-label="Before and after infrastructure comparison">
