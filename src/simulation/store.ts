@@ -59,7 +59,7 @@ export const useSimulator = create<Simulator>((set, get) => {
       })
     }).catch(() => {
       if (current.signal.aborted) return
-      set({ loading: false, error: 'The simulation server is unavailable. Start FastAPI and try again.' })
+      set({ loading: false, error: 'The simulation server is unavailable. Try again in a moment.' })
     })
   }
 
