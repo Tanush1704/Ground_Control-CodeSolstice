@@ -54,9 +54,9 @@ function Result({ result, profile, showRoute, showHeatmap }: {
 }
 
 export function ProfileComparison({ explore }: { explore: (profile: Profile, layer: 'route' | 'heatmap' | 'play') => void }) {
-  const { start, end, profile, mobility, changes, edits, enduranceDemoProfile } = useSimulator(useShallow(state => ({
+  const { start, end, profile, mobility, changes, edits, enduranceDemoProfile, strategy } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, profile: state.profile, mobility: state.mobility, changes: state.changes, edits: state.edits,
-    enduranceDemoProfile: state.enduranceDemoProfile,
+    enduranceDemoProfile: state.enduranceDemoProfile, strategy: state.strategy,
   })))
   const [comparisonProfile, setComparisonProfile] = useState<Profile>(mobility.endurance.max_distance !== null && profile !== 'pedestrian' ? 'pedestrian' : profile === 'powered' ? 'wheelchair' : 'powered')
   const other = profile === comparisonProfile ? (profile === 'powered' ? 'wheelchair' : 'powered') : comparisonProfile
@@ -65,16 +65,16 @@ export function ProfileComparison({ explore }: { explore: (profile: Profile, lay
     : configured(other, edits), [other, edits, enduranceDemoProfile])
   const [retries, setRetries] = useState(0)
   const [answer, setAnswer] = useState<{ key: string; scenarios: [Comparison, Comparison] | null }>()
-  const key = JSON.stringify([start, end, mobility, alternative, changes, retries])
+  const key = JSON.stringify([start, end, mobility, alternative, changes, strategy, retries])
   const result = answer?.key === key ? answer.scenarios : undefined
 
   useEffect(() => {
     const controller = new AbortController()
-    getComparison({ start, end, profile: mobility, changes, alternative }, controller.signal)
+    getComparison({ start, end, profile: mobility, changes, alternative, strategy }, controller.signal)
       .then(scenarios => { if (!controller.signal.aborted) setAnswer({ key, scenarios }) })
       .catch(() => { if (!controller.signal.aborted) setAnswer({ key, scenarios: null }) })
     return () => controller.abort()
-  }, [start, end, mobility, changes, alternative, key])
+  }, [start, end, mobility, changes, alternative, strategy, key])
 
   function revisit(id: Profile, layer: 'route' | 'heatmap' | 'play') {
     if (id !== profile) setComparisonProfile(profile)
