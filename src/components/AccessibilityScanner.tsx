@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { detectNotice, reviewedEvidence, scannerLandmarks } from '../scanner/review'
 import { canvasImage, sampleImage, samples, scoreSample, type SampleScore, type ScanResult } from '../scanner/samples'
+import { scannerReport } from '../simulation/community'
+import { useCommunitySubmission } from '../simulation/useCommunitySubmission'
 import type { createScanner } from '../scanner/engine'
 import { landmarkLabel } from '../simulation/checkpoints'
 import type { ScanDisruption, ScanInput } from '../simulation/evidence'
@@ -40,6 +42,7 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
   const engine = useRef<ReturnType<typeof createScanner> | null>(null)
   const alive = useRef(false)
   const request = useRef(0)
+  const communitySubmission = useCommunitySubmission()
 
   useEffect(() => {
     alive.current = true
@@ -110,6 +113,7 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
   }
 
   function clearReview() {
+    communitySubmission.clear()
     setScan(null)
     setTranscript('')
     setKind('')
@@ -213,6 +217,24 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
     clearReview()
   }
 
+  async function submitCommunity() {
+    if (demo || !scan || !kind || !confirmed || !scannerLandmarks[landmark]?.includes(feature) || reporting) return
+    stopCamera()
+    setReporting(true)
+    try {
+      const result = await communitySubmission.save(scannerReport(landmark, feature, kind, scan.input, minutes))
+      if (!alive.current) return
+      setMessage(result.duplicate ? 'Community report is already saved.' : useSimulator.getState().useSavedReports
+        ? 'Community report saved. Navigation will check for relevant changes.'
+        : 'Community report saved. Enable community reports to use it in navigation.')
+      clearReview()
+    } catch {
+      if (alive.current) setMessage('Could not save the community report. Try again.')
+    } finally {
+      if (alive.current) setReporting(false)
+    }
+  }
+
   const notice = detectNotice(transcript)
   const working = Boolean(work) || reporting
   const speak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window
@@ -294,6 +316,8 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
           <button className="checkpoint-primary" disabled={working || evidenceBusy || routingBusy || !confirmed || !kind || !feature}>
             {reporting ? 'Saving report…' : 'Confirm disruption'}
           </button>
+          {!demo && <button className="resilience-button" type="button" disabled={working || !confirmed || !kind || !feature}
+            onClick={() => void submitCommunity()}>Save community report</button>}
           <button className="resilience-button" type="button" disabled={reporting} onClick={() => {
             clearReview()
             setMessage('Scan discarded. No evidence was added.')
