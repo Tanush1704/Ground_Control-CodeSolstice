@@ -23,7 +23,7 @@ function Dot({ position, color }: { position: Position; color: string }) {
   )
 }
 
-function Path({ route, floor, accessible }: { route: Route; floor: SceneFloor; accessible: boolean }) {
+function Path({ route, floor, accessible, variant }: { route: Pick<Route, 'nodes'>; floor: SceneFloor; accessible: boolean; variant?: 'original' | 'preview' }) {
   const parts: Position[][] = []
   let part: Position[] = []
   route.nodes.forEach((id, index) => {
@@ -41,14 +41,24 @@ function Path({ route, floor, accessible }: { route: Route; floor: SceneFloor; a
     part.push([x - dz * scale, y, z + dx * scale])
   })
   if (part.length) parts.push(part)
+  const outer = variant === 'original' ? palette.warningInk : accessible ? palette.ink : palette.violetInk
+  const inner = variant === 'original' ? palette.coral : accessible ? palette.lime : palette.lavender
   return parts.filter(segment => segment.length > 1).map((segment, index) => (
     <group key={index}>
-      <Line points={segment} color={accessible ? palette.ink : palette.violetInk} lineWidth={accessible ? 8 : 6.6}
+      <Line points={segment} color={outer} lineWidth={accessible ? 8 : 6.6}
         dashed={!accessible} dashSize={.48} gapSize={.26} depthWrite={false} renderOrder={2} toneMapped={false} />
-      <Line points={segment} color={accessible ? palette.lime : palette.lavender} lineWidth={accessible ? 4.7 : 3.4}
+      <Line points={segment} color={inner} lineWidth={accessible ? 4.7 : 3.4}
         dashed={!accessible} dashSize={.48} gapSize={.26} depthWrite={false} renderOrder={3} toneMapped={false} />
     </group>
   ))
+}
+
+function RecoveryPrefix({ prefix, floor }: { prefix: NonNullable<import('../simulation/mall').RoutePair['recovery_prefix']>; floor: SceneFloor }) {
+  const { edge, from, to } = prefix
+  if (!showsFloor(floor, nodes[edge.from].floor) || !showsFloor(floor, nodes[edge.to].floor)) return null
+  const a = positionOf(edge.from, floor, .19), b = positionOf(edge.to, floor, .19)
+  const at = (part: number): Position => [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, a[2] + (b[2] - a[2]) * part]
+  return <Line points={[at(from), at(to)]} color={palette.lime} lineWidth={4.7} depthWrite={false} renderOrder={3} toneMapped={false} />
 }
 
 function Anchors({ floor }: { floor: SceneFloor }) {
@@ -119,13 +129,22 @@ function RestTags({ floor }: { floor: SceneFloor }) {
 export function Barriers({ floor }: { floor: SceneFloor }) {
   const changes = useSimulator(state => state.changes)
   return mall.edges.map(edge => {
-    const featureId = 'feature' in edge ? edge.feature : undefined
-    if (!featureId || featureId === 'proposed_ramp' || (changes[featureId] ?? defaultFeatures[featureId])) return null
+    const featureId = [('gate' in edge ? edge.gate : undefined), ('feature' in edge ? edge.feature : undefined)]
+      .find(id => id && id !== 'proposed_ramp' && !(changes[id] ?? defaultFeatures[id]))
+    if (!featureId) return null
     const a = nodes[edge.from], b = nodes[edge.to]
     if (!showsFloor(floor, a.floor) && !showsFloor(floor, b.floor)) return null
     const from = positionOf(edge.from, floor, .18), to = positionOf(edge.to, floor, .18)
     const vertical = a.floor !== b.floor
     const anchor = vertical ? (floor === 0 ? from : to) : from.map((value, i) => (value + to[i]) / 2) as Position
+    if ('gate' in edge && edge.gate === featureId) {
+      const door = mall.rooms.find(room => room.id + '_door' === featureId)
+      if (door) {
+        anchor[0] = door.door
+        anchor[2] = door.z + (door.entry === 'north' ? -1 : 1) * door.depth / 2
+      } else if (featureId === 'main_entry') anchor[2] = 9.65
+      else anchor[0] = 15.49
+    }
     const label = features.find(feature => feature.id === featureId)!.label
     const radians = Math.atan2(b.x - a.x, b.z - a.z)
     const stops = vertical ? [] : [anchor]
@@ -302,12 +321,17 @@ function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metri
 }
 
 export function RouteLayers({ floor, navigation, metrics, first, showLabels, showRoutes }: { floor: SceneFloor; navigation: boolean; metrics?: Metrics; first: boolean; showLabels: boolean; showRoutes: boolean }) {
-  const routes = useSimulator(state => state.routes)
+  const { routes, disruption, preview } = useSimulator(useShallow(state => ({
+    routes: state.routes, disruption: state.disruption, preview: state.preview,
+  })))
   return (
     <>
       {navigation && <>
         {showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
+        {showRoutes && disruption && <Path route={disruption.original} floor={floor} accessible={false} variant="original" />}
         {showRoutes && routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
+        {showRoutes && routes?.recovery_prefix && <RecoveryPrefix floor={floor} prefix={routes.recovery_prefix} />}
+        {preview && <Path route={preview} floor={floor} accessible={false} variant="preview" />}
         {showLabels && <Anchors floor={floor} />}
       </>}
       {!navigation && metrics && <AnalysisMarkers floor={floor} metrics={metrics} />}
