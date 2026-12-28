@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, ChevronDown, CircleAlert, Construction,
+  Armchair, ArrowDownUp, ArrowRight, ArrowUpRight, BarChart3, ChevronDown, CircleAlert, Construction,
   DoorOpen, GitCompareArrows, Plus, Radar, RotateCcw, Route, SlidersHorizontal, TrendingUp, TriangleAlert, Unplug,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -10,11 +10,15 @@ import { MobilitySettings } from './MobilitySettings'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
 
-const featureIcons = { elevator: ArrowDownUp, corridor: Route, ramp: TrendingUp, obstacle: Construction, proposed: Plus }
+const featureIcons = { elevator: ArrowDownUp, corridor: Route, ramp: TrendingUp, obstacle: Construction, proposed: Plus, rest: Armchair, proposed_rest: Armchair }
 const featureStatus: Record<string, [string, string]> = {
   elevator: ['Online', 'Offline'], corridor: ['Open', 'Blocked'], ramp: ['Open', 'Closed'],
   obstacle: ['Clear', 'Obstructed'], proposed: ['Installed', 'Proposed'],
+  rest: ['Available', 'Unavailable'], proposed_rest: ['Installed', 'Proposed'],
 }
+
+const isProposal = (type: string) => type === 'proposed' || type === 'proposed_rest'
+const isRestArea = (type: string) => type === 'rest' || type === 'proposed_rest'
 
 function Control({ feature }: { feature: Feature }) {
   const { available, toggle, loading } = useSimulator(useShallow(state => ({
@@ -22,11 +26,11 @@ function Control({ feature }: { feature: Feature }) {
   })))
   const Icon = featureIcons[feature.type as keyof typeof featureIcons] ?? Unplug
   const state = featureStatus[feature.type][available ? 0 : 1]
-  const action = available ? feature.type === 'obstacle' ? 'Obstruct' : feature.type === 'proposed' ? 'Remove' : 'Disable' : feature.type === 'proposed' ? 'Add' : 'Restore'
+  const action = available ? feature.type === 'obstacle' ? 'Obstruct' : isProposal(feature.type) ? 'Remove' : 'Disable' : isProposal(feature.type) ? 'Add' : 'Restore'
   return (
     <button
       type="button"
-      className={'feature-control ' + (!available && feature.type !== 'proposed' ? 'offline' : '')}
+      className={'feature-control ' + (!available && !isProposal(feature.type) ? 'offline' : '')}
       onClick={() => toggle(feature.id)} disabled={loading} aria-label={action + ' ' + feature.label}
       title={action + ' ' + feature.label}
     >
@@ -38,6 +42,7 @@ function Control({ feature }: { feature: Feature }) {
 export function InfrastructureControls() {
   const [expanded, setExpanded] = useState(false)
   const changes = useSimulator(state => state.changes)
+  const endurance = useSimulator(state => state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating)
   const active = features.filter(feature => (changes[feature.id] ?? feature.available) !== feature.available).length
   return (
     <section className="panel infrastructure-controls" aria-label="Infrastructure controls">
@@ -48,7 +53,13 @@ export function InfrastructureControls() {
           {expanded ? 'Fewer controls' : 'More controls'}{active > 0 && <span className="changed-count">{active}</span>}<ChevronDown size={15} />
         </button>
       </div>
-      {expanded && <div className="additional-controls" id="additional-controls">{features.filter(feature => feature.type !== 'elevator').map(feature => <Control key={feature.id} feature={feature} />)}</div>}
+      {expanded && <div className="additional-controls" id="additional-controls">
+        {features.filter(feature => feature.type !== 'elevator' && !isRestArea(feature.type)).map(feature => <Control key={feature.id} feature={feature} />)}
+      </div>}
+      {(endurance || expanded) && <div className="additional-controls rest-controls" aria-label="Resting areas" role="group">
+        <span><Armchair size={15} /> Resting areas</span>
+        {features.filter(feature => isRestArea(feature.type)).map(feature => <Control key={feature.id} feature={feature} />)}
+      </div>}
     </section>
   )
 }
@@ -62,8 +73,8 @@ const formatted = (value: number | null, unit: string) => value === null ? '—'
 const signed = (value: number | null, unit: string) => value !== null && value > 0 ? '+' + formatted(value, unit) : formatted(value, unit)
 
 export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps) {
-  const { start, profile, changed, routeLoading, setInfrastructure } = useSimulator(useShallow(state => ({
-    start: state.start, profile: state.profile, routeLoading: state.loading, setInfrastructure: state.setInfrastructure,
+  const { start, profile, limit, changed, routeLoading, setInfrastructure } = useSimulator(useShallow(state => ({
+    start: state.start, profile: state.profile, limit: state.mobility.endurance.max_distance, routeLoading: state.loading, setInfrastructure: state.setInfrastructure,
     changed: features.some(feature => (state.changes[feature.id] ?? feature.available) !== feature.available),
   })))
   const metrics = result?.current
@@ -84,7 +95,7 @@ export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps
         <span className="section-icon"><BarChart3 size={18} /></span><h2>Accessibility impact</h2>
         <button className="reset-infrastructure" disabled={!changed || routeLoading} onClick={() => setInfrastructure({}, 'Original infrastructure restored.')} aria-label="Reset infrastructure" title="Reset infrastructure"><RotateCcw size={15} /></button>
       </div>
-      <p className="analysis-origin">From {nodes[start].label?.toLowerCase()} · {profiles.find(item => item.id === profile)?.label.toLowerCase()}</p>
+      <p className="analysis-origin">From {nodes[start].label?.toLowerCase()} · {profiles.find(item => item.id === profile)?.label.toLowerCase()}{limit !== null && ` · ${limit} m walking limit`}</p>
       <details className="mobility-disclosure analysis-profile">
         <summary><SlidersHorizontal size={14} /> Change mobility profile <ChevronDown size={14} /></summary>
         <MobilitySettings />
@@ -123,7 +134,7 @@ export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps
 
 function impactText(feature: FeatureImpact) {
   const values = []
-  if (feature.lost.length) values.push(feature.lost.length + (feature.lost.length === 1 ? ' destination' : ' destinations') + (feature.available ? ' lost on failure' : ' recovered when restored'))
+  if (feature.lost.length) values.push(feature.lost.length + (feature.lost.length === 1 ? ' destination' : ' destinations') + (feature.available ? ' lost when unavailable' : isProposal(feature.type) ? ' gained when installed' : ' recovered when restored'))
   if (feature.detours) values.push(feature.detours + (feature.detours === 1 ? ' route' : ' routes') + ' · +' + feature.average_detour + ' m average detour')
   return values.length ? values.join(' · ') : 'No impact on reachable destinations or distances'
 }
@@ -131,7 +142,9 @@ function impactText(feature: FeatureImpact) {
 export function Dependencies({ result, loading }: AnalysisProps) {
   const impacts = result?.current.impacts ?? []
   const [selected, setSelected] = useState<string | null>(null)
-  const shown = impacts.filter(feature => feature.type === 'elevator' || feature.lost.length || !feature.available && feature.type !== 'proposed')
+  const endurance = useSimulator(state => state.mobility.endurance.max_distance !== null)
+  const shown = impacts.filter(feature => feature.type === 'elevator' || feature.lost.length ||
+    !feature.available && !isProposal(feature.type) && (endurance || !isRestArea(feature.type)))
   return (
     <section className="panel dependencies" aria-label="Infrastructure dependencies" aria-busy={loading}>
       <div className="panel-heading">
@@ -157,7 +170,7 @@ export function Dependencies({ result, loading }: AnalysisProps) {
           </div>}
         </div>
       })}
-      <div className="improvement-action"><span><ArrowUpRight size={16} /> Test an improvement</span><Control feature={features.find(feature => feature.id === 'proposed_ramp')!} /></div>
+      <div className="improvement-action"><span><ArrowUpRight size={16} /> Test an improvement</span><div className="improvement-options">{features.filter(feature => isProposal(feature.type)).map(feature => <Control key={feature.id} feature={feature} />)}</div></div>
     </section>
   )
 }
