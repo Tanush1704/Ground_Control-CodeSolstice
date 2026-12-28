@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
@@ -11,14 +11,18 @@ import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
 import { ProfileComparison } from './components/ProfileComparison'
 import { Planner } from './components/Planner'
+import { demoTime, type EvidenceInput } from './simulation/evidence'
 import { mall, type CameraMode, type Profile } from './simulation/mall'
 import { motionFloor } from './simulation/motion'
 import { useSimulator } from './simulation/store'
 import './styles.css'
 
+const AccessibilityScanner = lazy(() => import('./components/AccessibilityScanner'))
 const Viewport = lazy(() => import('./components/Viewport'))
 
 function App() {
+  const scannerOpener = useRef<HTMLElement | null>(null)
+  const [scanner, setScanner] = useState<'scanner' | 'demo' | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis' | 'benchmark'>('navigation')
   const [evidenceStep, setEvidenceStep] = useState<number | null>(null)
@@ -38,6 +42,7 @@ function App() {
   useEffect(reset, [reset])
 
   function loadPreset() {
+    setScanner(null)
     setCheckpoints(false)
     setEvidenceStep(null)
     setResilienceStep(null)
@@ -50,6 +55,7 @@ function App() {
   }
 
   function loadEndurance() {
+    setScanner(null)
     setCheckpoints(false)
     setEvidenceStep(null)
     setResilienceStep(null)
@@ -63,6 +69,7 @@ function App() {
   }
 
   function loadResilience() {
+    setScanner(null)
     setCheckpoints(false)
     setEvidenceStep(null)
     useSimulator.getState().resilienceScenario()
@@ -90,6 +97,28 @@ function App() {
     state.setSpeed(4)
     state.setStrategy('shortest')
     requestAnimationFrame(() => document.getElementById('checkpoint-demo-title')?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  function loadScanner(demo: boolean) {
+    scannerOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (demo) {
+      loadPreset()
+      setGuide(null)
+      const independent: EvidenceInput = {
+        as_of: demoTime,
+        monitored: ['east_lift'],
+        observations: [{ feature_id: 'east_lift', available: true, observed_at: demoTime,
+          source: 'Simulated independent inspection', valid_for_seconds: 3600 }],
+      }
+      void useSimulator.getState().setEvidence(independent, 'Independent East elevator inspection loaded.', true)
+    }
+    setScanner(demo ? 'demo' : 'scanner')
+    setMode('navigation')
+  }
+
+  function closeScanner() {
+    setScanner(null)
+    requestAnimationFrame(() => scannerOpener.current?.focus())
   }
 
   function loadEvidence() {
@@ -123,6 +152,7 @@ function App() {
   }, [resilienceStep])
 
   function openStep(step: number) {
+    setScanner(null)
     setCheckpoints(false)
     const state = useSimulator.getState()
     if (state.status === 'running') state.play()
@@ -223,8 +253,11 @@ function App() {
         {evidenceStep !== null && mode !== 'benchmark' && <EvidenceDemo step={evidenceStep}
           setStep={setEvidenceStep} close={() => setEvidenceStep(null)} benchmark={() => showBenchmark('evidence')} />}
         {checkpoints && navigation && <CheckpointDemo close={() => { useSimulator.getState().pause(); setCheckpoints(false) }} benchmark={() => showBenchmark('checkpoints')} />}
+        {scanner && navigation && <Suspense fallback={<p role="status">Opening scanner…</p>}>
+          <AccessibilityScanner key={scanner} demo={scanner === 'demo'} close={closeScanner} />
+        </Suspense>}
         {mode === 'benchmark' ? <Benchmark initialView={benchmarkView} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
-          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} loadCheckpoints={loadCheckpoints} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} loadCheckpoints={loadCheckpoints} loadScanner={loadScanner} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
