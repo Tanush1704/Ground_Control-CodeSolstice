@@ -3,21 +3,23 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import AwareDatetime, BaseModel
 
-from .mall_graph import FEATURES, SCANNER_LANDMARKS
+from .building_api import building_scope
+from .mall_graph import MALL_BUILDING, building, using_building
 from .report_evaluation import evaluate_reports
 from .report_store import SQLiteReportRepository
 from .reports import AccessibilityReport, ReportInput, ReportRepository, report_evidence
 from .settings import report_database_path
 
-router = APIRouter(prefix="/api/reports", tags=["local reports"])
+router = APIRouter(prefix="/api/reports", tags=["local reports"], dependencies=[Depends(building_scope)])
 MAX_REPORT_ID = 2**63 - 1
 
 
 def report_repository() -> ReportRepository:
-    return SQLiteReportRepository(report_database_path())
+    path = report_database_path()
+    return SQLiteReportRepository(path if building().id == "mall" else path.with_name(f"{path.stem}-{building().id}{path.suffix}"))
 
 
 class ReportSubmission(BaseModel):
@@ -47,9 +49,9 @@ def list_reports(
     before_id: Annotated[int | None, Query(gt=0, le=MAX_REPORT_ID)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> ReportPage:
-    if feature_id is not None and feature_id not in FEATURES:
+    if feature_id is not None and feature_id not in building().features:
         raise HTTPException(422, "Unknown infrastructure feature")
-    if landmark_id is not None and landmark_id not in SCANNER_LANDMARKS:
+    if landmark_id is not None and landmark_id not in building().report_landmarks:
         raise HTTPException(422, "Unknown reportable landmark")
     reports = report_repository().page(feature_id=feature_id, landmark_id=landmark_id, before_id=before_id, limit=limit + 1)
     return ReportPage(reports=reports[:limit], next_before_id=reports[limit - 1].id if len(reports) > limit else None)
@@ -62,7 +64,8 @@ def saved_report_evidence(as_of: AwareDatetime | None = None):
 
 @router.get("/evaluation")
 def evaluate_saved_reports():
-    return evaluate_reports()
+    with using_building(MALL_BUILDING):
+        return evaluate_reports()
 
 
 @router.get("/{report_id}")
