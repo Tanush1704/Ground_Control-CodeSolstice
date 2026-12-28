@@ -2,11 +2,43 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V4 checkpoint navigation and recovery
+
+V4 is local on `development/v4`, based on `v3.5.0` (`d105fa4`). Install dependencies in the V4 worktree using [Run locally](#run-locally). Start the API and frontend in separate terminals to leave other versions running.
+
+```sh
+.venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8002
+```
+
+```sh
+npm run build
+GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8002 npm run preview -- --port 5175 --strictPort
+```
+
+[Local V4 preview](http://127.0.0.1:5175/) · [V4 API health](http://127.0.0.1:8002/api/health)
+
+- In **What if I get lost?**, walk to reception, notice the location is still estimated, confirm the landmark and report the West elevator outage. Follow the verified recovery through the East elevator.
+- **Confirm or correct landmark** asks for a visible checkpoint. Choose a known approach when you can. If the approach is unknown, a departure requires verified space to turn. The simulator carries walking distance forward and lets you add extra distance walked while off-route.
+- **I'm stuck** handles a missed landmark, blocked link, unavailable elevator, need to rest, failed turn or unexpected position. Reports are scoped to the current journey. A usable itinerary stays in place. Otherwise the existing profile, evidence and endurance checks verify an alternative or a suitable reachable seat. A seated detour only resets the walking allowance when the simulated rest completes.
+- **First person** shows the next named landmark, distance along the route, and relevant doors, ramps, steps, and rests. The optional speaker button reads the current instruction in browsers with speech synthesis. **Third person** and **Overview** remain available.
+- Movement, landmarks and route measurements describe the synthetic mall. A location is confirmed by the visitor. The application receives no GPS or live building signal. If a destination is unreachable, a rest recommendation is a support option, and the app offers practical next steps without claiming that venue assistance is available.
+
+### Checkpoint benchmark
+
+In **Routing benchmark → Checkpoints**, both strategies face the same nine fixed scenarios and disruption reports. The baseline replans from an assumed position. Checkpoint recovery uses the confirmed node and keeps a feasible remaining itinerary. The benchmark checks the actual origin separately from physical mobility violations, counts a verified rest separately from destination recovery, and measures mean compute time without browser or network latency.
+
+| Strategy | Destination recovered | Stranded | Verified rest options | Incorrect origin | Mobility violations | Unnecessary replans |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Replan from assumed position | 5 / 9 | 4 | 0 | 2 | 0 | 3 |
+| Confirmed checkpoint recovery | 7 / 9 | 2 | 1 | 0 | 0 | 0 |
+
+The audit preserves the six V3.5 stranded cases at their original event position, approach, accumulated walking distance, closures, and evidence timestamps. None has a verified route to its original destination. Four allow a verified detour to Garden seating. The two west-bench cases have no suitable reachable seat within the remaining 6.932 m. The dashboard computes the outcomes and shows the reason for each case.
+
 ## V3 local review
 
 V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. V3.3 adds walking endurance, rest-aware routing, and bench availability. V3.4 adds proactive failure checks, live recovery, and a strategy benchmark. Tags `v3.1.0`, `v3.2.0`, `v3.3.0`, and `v3.4.0` preserve the V3 milestones. V3 uses its own frontend project and API service.
 
-Install the project dependencies as described below. Use a terminal for the API.
+From `development/v3`, install the project dependencies as described below. Use a terminal for the API.
 
 ```sh
 source .venv/bin/activate
