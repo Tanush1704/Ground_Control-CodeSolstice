@@ -9,9 +9,10 @@ import { MapLabel } from './MapLabel'
 import type { Metrics } from '../simulation/api'
 import { defaultFeatures, features, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
 import { legVector, motionFloor, motionPosition } from '../simulation/motion'
+import { profileById } from '../simulation/mobility'
 import { useSimulator } from '../simulation/store'
 
-const profileIcons = { pedestrian: Footprints, elderly: PersonStanding, wheelchair: Accessibility }
+const profileIcons = { pedestrian: Footprints, elderly: PersonStanding, crutches: PersonStanding, scooter: Accessibility, wheelchair: Accessibility }
 
 function Dot({ position, color }: { position: Position; color: string }) {
   return (
@@ -133,8 +134,12 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
   const invalidate = useThree(state => state.invalidate)
   const profile = useSimulator(state => state.profile)
   const start = useSimulator(state => state.start)
-  const wheelchair = profile === 'wheelchair'
-  const Icon = profileIcons[profile]
+  const { avatar } = profileById[profile]
+  const wheelchair = avatar === 'wheelchair' || avatar === 'scooter'
+  const Icon = profileIcons[avatar]
+  const equipment = useSimulator(state => state.mobility.hard)
+  const xScale = wheelchair ? equipment.width / .7 : 1
+  const zScale = wheelchair ? equipment.length : 1
 
   useEffect(() => useSimulator.subscribe((state, previous) => {
     if (state.status !== previous.status || state.motion !== previous.motion || state.loading !== previous.loading) invalidate()
@@ -167,7 +172,7 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
 
   return (
     <group ref={group} position={positionOf(start, floor, .12)}>
-      <group ref={heading}>
+      <group ref={heading} scale={[xScale, 1, zScale]}>
         <mesh position={[0, wheelchair ? .99 : 1.33, 0]} castShadow><sphereGeometry args={[.15, 12, 10]} /><meshStandardMaterial color="#c78f70" /></mesh>
         <mesh position={[0, wheelchair ? .76 : .94, 0]} castShadow><capsuleGeometry args={[.17, .22, 4, 8]} /><meshStandardMaterial color={profile === 'elderly' ? palette.lavender : palette.ink} /></mesh>
         {wheelchair ? <>
@@ -204,12 +209,20 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
               <capsuleGeometry args={[.049, .21, 4, 7]} /><meshStandardMaterial color="#c78f70" />
             </mesh>
           </group>)}
+          {avatar === 'scooter' && <>
+            <mesh position={[0, .15, .25]} castShadow><boxGeometry args={[.42, .11, .55]} /><meshStandardMaterial color={palette.lavender} /></mesh>
+            <mesh position={[0, .43, .44]} rotation-x={.15}><cylinderGeometry args={[.027, .033, .58, 8]} /><meshStandardMaterial color={palette.ink} /></mesh>
+            <mesh position={[0, .7, .41]} rotation-z={Math.PI / 2}><cylinderGeometry args={[.027, .027, .34, 8]} /><meshStandardMaterial color={palette.ink} /></mesh>
+          </>}
           <mesh position={[0, 1.059, -.025]}>
             <sphereGeometry args={[.123, 12, 8, 0, Math.PI * 2, 0, Math.PI * .53]} /><meshStandardMaterial color="#40352e" />
           </mesh>
         </> : <>
           <group ref={left} position={[-.1, .66, 0]}><mesh position-y={-.29} castShadow><capsuleGeometry args={[.069, .45, 3, 7]} /><meshStandardMaterial color="#425650" /></mesh></group>
           <group ref={right} position={[.1, .66, 0]}><mesh position-y={-.29} castShadow><capsuleGeometry args={[.069, .45, 3, 7]} /><meshStandardMaterial color="#425650" /></mesh></group>
+          {avatar === 'crutches' && [-.27, .27].map(x => <mesh key={x} position={[x, .52, .18]} rotation-x={-.22}>
+            <cylinderGeometry args={[.023, .023, .95, 8]} /><meshStandardMaterial color="#70867a" />
+          </mesh>)}
           {profile === 'elderly' && <mesh position={[.26, .33, .25]} rotation-z={-.12}><cylinderGeometry args={[.026, .026, .63, 8]} /><meshStandardMaterial color="#7e6752" /></mesh>}
         </>}
       </group>
