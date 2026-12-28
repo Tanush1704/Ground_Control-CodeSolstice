@@ -2,7 +2,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from .routing import FEATURES, NODES, Profile, analysis, heatmap, route_pair
+from .accessibility import Mobility, PRESETS, Preset
+from .mall_graph import FEATURES, GRAPH, NODES
+from .routing import analysis, heatmap, route_pair
 from .settings import allowed_origins
 
 app = FastAPI(title="GroundControl Simulation API", version="0.1.0")
@@ -16,12 +18,22 @@ app.add_middleware(
 
 class Scenario(BaseModel):
     start: str
-    profile: Profile
+    profile: Mobility | Preset
     changes: dict[str, bool] = Field(default_factory=dict)
 
 
 class RouteRequest(Scenario):
     end: str
+    previous: str | None = None
+
+
+class CompareRequest(RouteRequest):
+    alternative: Mobility
+
+
+def routing_profile(profile: Mobility | Preset):
+    # V2 callers can still send the three original profile IDs.
+    return profile if isinstance(profile, Mobility) or profile in {"wheelchair", "elderly", "pedestrian"} else PRESETS[profile]
 
 
 def validate_scenario(scenario: Scenario, *nodes: str) -> None:
@@ -40,16 +52,31 @@ def health():
 @app.post("/api/routes")
 def routes(payload: RouteRequest):
     validate_scenario(payload, payload.end)
-    return route_pair(payload.start, payload.end, payload.profile, payload.changes)
+    if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
+        raise HTTPException(status_code=422, detail="The incoming connection must meet the start node")
+    return route_pair(payload.start, payload.end, routing_profile(payload.profile), payload.changes, payload.previous)
 
 
 @app.post("/api/analysis")
 def evaluate(payload: Scenario):
     validate_scenario(payload)
-    return analysis(payload.start, payload.profile, payload.changes)
+    return analysis(payload.start, routing_profile(payload.profile), payload.changes)
 
 
 @app.post("/api/heatmap")
 def evaluate_heatmap(payload: Scenario):
     validate_scenario(payload)
-    return heatmap(payload.start, payload.profile, payload.changes)
+    return heatmap(payload.start, routing_profile(payload.profile), payload.changes)
+
+
+@app.post("/api/compare")
+def compare(payload: CompareRequest):
+    validate_scenario(payload, payload.end)
+    return [
+        {
+            "routes": route_pair(payload.start, payload.end, profile, payload.changes),
+            "analysis": analysis(payload.start, profile, payload.changes),
+            "heatmap": heatmap(payload.start, profile, payload.changes),
+        }
+        for profile in (routing_profile(payload.profile), payload.alternative)
+    ]
