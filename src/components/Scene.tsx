@@ -19,10 +19,10 @@ function CameraRig({ floor, view, command }: { floor: SceneFloor; view: CameraVi
     if (!orbit) return
     const centerY = typeof floor === 'number' ? floorY(floor, floor) + .4 : 2.85
     const centerZ = floor === 1 ? -1.6 : -.4
-    if (view === 'iso') camera.position.set(28, centerY + 32, centerZ + 41)
+    if (view === 'iso') camera.position.set(28, centerY + 31, centerZ + 43)
     else camera.position.set(0, centerY + 55, centerZ + .01)
     orbit.target.set(0, centerY, centerZ)
-    orthographic.zoom = Math.min(size.width / 42, size.height / (floor === 'all' && view === 'iso' ? 29.5 : 26.5))
+    orthographic.zoom = Math.min(size.width / 42, size.height / (floor === 'all' && view === 'iso' ? 30.1 : 27.1))
     orthographic.updateProjectionMatrix()
     orbit.update()
     invalidate()
@@ -91,19 +91,23 @@ export function Scene({ floor, mode, view, command, proposed = false, onReady, c
         >
           <Suspense fallback={null}>
             <SceneReady onReady={onReady} />
-            <hemisphereLight args={['#fffaf0', '#808e81', 2.48]} />
+            <hemisphereLight args={['#ffffff', '#818982', 1.9]} />
             <directionalLight
-              position={[-13, 37, 19]} intensity={2.5} color="#fff7e6" castShadow
+              position={[-17, 31, 14]} intensity={2.7} color="#fff4df" castShadow
               shadow-mapSize-width={1024} shadow-mapSize-height={1024}
               shadow-camera-left={-24} shadow-camera-right={24} shadow-camera-top={23}
               shadow-camera-bottom={-23} shadow-camera-near={.5} shadow-camera-far={80}
               shadow-bias={-.0005} shadow-normalBias={.037}
             />
-            <directionalLight position={[22, 14, -18]} intensity={.48} color="#d7eae5" />
+            <directionalLight position={[22, 14, -18]} intensity={.64} color="#e3e7ff" />
             <mesh rotation-x={-Math.PI / 2} position-y={floor === 1 ? floorY(floor, floor) - .75 : -.78} receiveShadow>
               <planeGeometry args={[160, 160]} />
-              <shadowMaterial transparent opacity={.13} />
+              <shadowMaterial transparent opacity={.19} />
             </mesh>
+            {mode !== 'overview' && <>
+              <pointLight position={[-8, 3.7, -4.8]} color="#fff0d7" intensity={11} distance={14} />
+              <pointLight position={[9, 3.65, -3.9]} color="#ffefda" intensity={12} distance={14} />
+            </>}
             {mode === 'overview' && <CameraRig floor={floor} view={view} command={command} />}
             <VisitorCamera mode={mode} />
             <MallGeometry floor={floor} proposed={proposed} />
