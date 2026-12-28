@@ -1,13 +1,17 @@
 import { create } from 'zustand'
 import { getRoutes } from './api'
-import { defaultFeatures, features, mall, profiles, type Changes, type Profile, type RoutePair } from './mall'
+import { defaultFeatures, features, mall, type Changes, type Profile, type RoutePair } from './mall'
+import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
 import { advance, atNode, handoff, legDistance, plannedStatus, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
 
-type Request = { node: string; prefix: MotionLeg | null; status: PlaybackStatus; event: string | null }
+type Request = { node: string; previous?: string; prefix: MotionLeg | null; status: PlaybackStatus; event: string | null }
 type Simulator = {
   start: string
   end: string
   profile: Profile
+  mobility: Mobility
+  edits: ProfileEdits
+  demoProfile: boolean
   changes: Changes
   routes: RoutePair | null
   loading: boolean
@@ -19,6 +23,9 @@ type Simulator = {
   motion: Motion
   select: (settings: Partial<Pick<Simulator, 'start' | 'end' | 'profile'>>) => void
   scenario: () => void
+  updateProfile: (profile: Mobility) => void
+  restoreProfile: () => void
+  activateProfile: (profile: Profile, play?: boolean) => void
   toggle: (feature: string) => void
   setInfrastructure: (changes: Changes, event: string) => void
   retry: () => void
@@ -33,6 +40,7 @@ const newPlan = (node: string): Request => ({ node, prefix: null, status: 'ready
 
 export const useSimulator = create<Simulator>((set, get) => {
   let controller: AbortController | undefined
+  const edits = loadProfileEdits()
   let pending: Request = newPlan(demo.start)
 
   function calculate(request: Request) {
@@ -40,21 +48,22 @@ export const useSimulator = create<Simulator>((set, get) => {
     controller?.abort()
     const current = new AbortController()
     controller = current
-    const { profile, end, changes } = get()
+    const { mobility, end, changes } = get()
     set({ loading: true, error: null, routes: null })
-    void getRoutes({ start: request.node, end, profile, changes }, current.signal).then(routes => {
+    void getRoutes({ start: request.node, previous: request.previous, end, profile: mobility, changes }, current.signal).then(routes => {
       if (current.signal.aborted) return
       const legs = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
       if (request.prefix) legs.unshift(request.prefix)
       const status = plannedStatus(request.status, Boolean(routes.accessible), legs)
-      const node = request.prefix ? get().motion.node : request.node
+      const motion = get().motion
+      const at = request.prefix ? atNode(motion.node, motion.previous) : atNode(request.node, request.previous)
       const egress = request.prefix?.exitOnly
         ? (request.prefix.edge.elevator ? ' The occupied elevator clears to the nearest landing.' : ' The visitor clears to their side of the barrier.')
         : ''
       const outcome = routes.explanation || 'No accessible route available.'
       set({
         routes, status, loading: false, approachDistance: request.prefix ? legDistance(request.prefix) : 0,
-        motion: { node, legs, index: 0, progress: 0 },
+        motion: { ...at, legs },
         notice: request.event ? request.event + egress + ' ' + outcome : null,
       })
     }).catch(() => {
@@ -66,17 +75,23 @@ export const useSimulator = create<Simulator>((set, get) => {
   function setInfrastructure(changes: Changes, event: string) {
     const { motion, status } = get()
     set({ changes })
-    calculate({ ...handoff(motion, changes), status, event })
+    const location = handoff(motion, changes)
+    const edge = location.prefix
+    const previous = edge ? (edge.to ? edge.edge.from : edge.edge.to) : motion.previous
+    calculate({ ...location, previous, status, event })
   }
 
-  function reset() {
+  function reset(playback: PlaybackStatus = 'ready') {
     const { start } = get()
     set({ motion: atNode(start), status: 'ready', notice: null })
-    calculate(newPlan(start))
+    calculate({ ...newPlan(start), status: playback })
   }
 
   return {
     ...demo,
+    mobility: configured(demo.profile, edits),
+    edits,
+    demoProfile: false,
     changes: {},
     routes: null,
     loading: true,
@@ -86,8 +101,34 @@ export const useSimulator = create<Simulator>((set, get) => {
     status: 'ready',
     speed: 1,
     motion: atNode(demo.start),
-    select: settings => { set(settings); reset() },
-    scenario: () => { set({ ...demo, changes: {}, speed: 1 }); reset() },
+    select: settings => {
+      set(settings)
+      if (settings.profile) set({ mobility: configured(settings.profile, get().edits), demoProfile: false })
+      reset()
+    },
+    scenario: () => {
+      set({ ...demo, mobility: configured(demo.profile), demoProfile: true, changes: {}, speed: 1 })
+      reset()
+    },
+    updateProfile: mobility => {
+      const { edits } = get()
+      const next = { ...edits, [mobility.preset]: mobility }
+      saveProfileEdits(next)
+      set({ edits: next, mobility, profile: mobility.preset, demoProfile: false })
+      reset()
+    },
+    restoreProfile: () => {
+      const { edits, profile } = get()
+      const next = { ...edits }
+      delete next[profile]
+      saveProfileEdits(next)
+      set({ edits: next, mobility: configured(profile), demoProfile: false })
+      reset()
+    },
+    activateProfile: (profile, play) => {
+      if (get().profile !== profile) set({ profile, mobility: configured(profile, get().edits), demoProfile: false })
+      reset(play ? 'running' : 'ready')
+    },
     toggle: id => {
       const { changes } = get()
       const feature = features.find(entry => entry.id === id)
@@ -99,7 +140,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     },
     setInfrastructure,
     retry: () => calculate(pending),
-    reset,
+    reset: () => reset(),
     play: () => {
       const { status, motion, loading, error } = get()
       if (loading || error || status === 'blocked' || !motion.legs[motion.index]) return
@@ -109,7 +150,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     tick: delta => {
       const { status, loading, error, motion, speed, profile, routes, changes, end } = get()
       if (status !== 'running' || loading || error) return
-      const rate = profiles.find(item => item.id === profile)!.speed
+      const rate = profileById[profile].speed
       const moved = advance(motion, Math.min(delta, .07) * speed * rate, changes)
       const next = moved.index >= moved.legs.length ? routes?.accessible && moved.node === end ? 'arrived' : 'blocked' : status
       set({ motion: moved, status: next })
