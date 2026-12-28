@@ -4,9 +4,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StringConstraints, field_validator, model_validator
 
 
 class InfrastructureState(StrEnum):
@@ -20,6 +20,14 @@ class InfrastructureState(StrEnum):
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
+class ScannerReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    landmark_id: NonEmptyText
+    input: Literal["camera", "upload", "sample"]
+    kind: Literal["notice", "obstruction"]
+
+
 class Observation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -29,6 +37,14 @@ class Observation(BaseModel):
     source: NonEmptyText
     valid_for_seconds: float = Field(gt=0, le=31_536_000, allow_inf_nan=False)
     uncertainty_metres: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    scanner: ScannerReport | None = None
+
+    @model_validator(mode="after")
+    def scanner_is_disruption_only(self):
+        if self.scanner and (self.available or self.uncertainty_metres is not None):
+            raise ValueError("A visitor-confirmed scanner report can only mark a disruption, without clearance measurements")
+        return self
 
     @field_validator("observed_at")
     @classmethod
@@ -98,7 +114,10 @@ class FeatureEvidence:
     observations: tuple[Observation, ...]
 
     def payload(self) -> dict:
-        return {"state": self.state.value, "observations": [item.model_dump(mode="json") for item in self.observations]}
+        return {"state": self.state.value, "observations": [
+            item.model_dump(mode="json", exclude={"scanner"} if item.scanner is None else None)
+            for item in self.observations
+        ]}
 
 
 @dataclass(frozen=True)
