@@ -6,3 +6,48 @@
 4. [x] Apply live infrastructure changes. Recalculate from a safe graph position and mark the affected link.
 5. [x] Calculate current and baseline reachability, travel distances, bottlenecks, and elevator dependencies.
 6. [x] Build the production app, test failure scenarios, optimize scene rendering, and document setup and simulation assumptions.
+
+## V3.5 Phase B — Environmental uncertainty in routing
+
+Use a single evidence snapshot per request. For monitored features, `verified` permits further compatibility checks, `unavailable` blocks traversal, and `stale`, `unknown`, and `conflicting` exclude the feature from recommended routes and verified fallbacks. Requests without evidence and unmonitored features keep their current simulation defaults. An explicit simulated closure takes precedence. A simulated reopening cannot override evidence for a monitored feature.
+
+1. **Resolve evidence once.** In `server/evidence.py`, add a snapshot helper around `resolve_state()` with an explicit set of monitored feature IDs and one UTC evaluation time. A monitored feature without observations resolves to `unknown`. In `server/main.py`, validate the request-local simulation input and resolve it server-side before calculating a route. Pass the snapshot through `routes()`, `fallbacks()`, `evaluate()`, `evaluate_heatmap()`, and `compare()`. Keep caller-supplied scenario flags separate from observations.
+2. **Gate personalised routes and rests.** In `server/mall_graph.py`, reuse `edge_blockers()` and `DEFAULTS` for shared fixture IDs and simulation precedence. In `server/personalized.py`, update `PersonalRouter.__init__()`, `edge_decision()`, `boarding_decision()`, and `exclusions()` to report the feature and evidence state separately from missing measurements, preserve hard geometry checks, and admit uncertain edges only to diagnostic reachability. In `server/endurance.py`, update `suitability()` and `explore()` so uncertain rests cannot reset walking distance. Pass the snapshot through `PersonalRouter.journey()`, `exclusions()`, and `explanation()` for consistent seat decisions.
+3. **Apply the same snapshot to recovery.** In `server/resilient_routes.py`, update `routed()` and `locked_fallbacks()`. In `server/resilience.py`, update `ResiliencePlanner.__init__()`, `planner()`, `evaluate()`, `why_no_recovery()`, `recovery_prefixes()`, and `validate_itinerary()`. Simulated failures layer closures onto the snapshot for each candidate and checkpoint. Recheck locked routes and their rests. Keep occupied-segment egress subject to the existing safe clearance and walking limits. Report when uncertain evidence prevents a verified recovery.
+4. **Keep metrics and compatibility aligned.** In `server/routing.py`, pass the snapshot through `route_pair()`, `distances()`, `feature_impacts()`, `metrics()`, `analysis()`, and `heatmap()`. Use the same evidence for baseline and changed scenarios. Keep possible-only traversal out of verified counts and keep the conventional reference, legacy profile-ID routing, and fixed benchmark scenarios on their current simulation rules. Preserve current path costs and response fields, adding evidence details only when present.
+
+**Tests to add or extend**
+
+- `server/test_evidence.py` (`InfrastructureEvidenceTest`) — snapshot isolation, monitored feature without reports, and a fixed expiry boundary.
+- `server/test_personalized.py` (`PersonalizedRoutingTest`) — each evidence state affects entry as intended, a verified detour beats an uncertain shortcut, geometry still rejects an unsuitable edge, and simulated reopening cannot clear an expired outage.
+- `server/test_endurance.py` (`EnduranceRoutingTest`) — uncertain seating cannot reset walking distance. Verified and diagnostic heatmap results stay distinct.
+- `server/test_resilience.py` (`ResilienceTest`) — uncertain fallback stays unverified, locked itinerary is rechecked, and occupied lift egress remains possible without new boarding.
+- New `server/test_evidence_api.py` — cover snapshot forwarding for personalised and fallback requests, stable evidence across both sides of an analysis or comparison, and unchanged legacy requests. Keep `server/test_routing.py` and the existing benchmark regression as compatibility checks.
+
+
+Phase B uses a request-local simulated observation snapshot. The backend resolves it once per request, and observation input creates no shared state. Freshness contributes a small ranking cost to verified evidence, while uncertainty is penalised in a separate diagnostic search. Diagnostic routes retain geometry and endurance checks and cannot start simulation playback. Fixture states and reasons travel with route results.
+
+## Permanent final-stage requirement · 18 December 2026
+
+After completing all core development versions, implement:
+
+- Login and registration.
+- One-time personalised mobility onboarding.
+- Secure persistent mobility profiles.
+- Automatically applied wheelchair measurements and accessibility preferences.
+- A simplified navigation interface for everyday users.
+- Editable profiles and optional guest access.
+- A separate public Judge/Demo Mode showcasing all six profiles, customisation, simulations, benchmarks, and infrastructure analytics.
+- Profile privacy and deletion controls.
+
+The everyday user should not need to select a mobility preset or repeatedly enter equipment measurements.
+
+
+## V3.5 completion
+
+- [x] **Phase A** — Time-bounded observation model and five evidence states.
+- [x] **Phase B** — Evidence-aware personalised routing, conservative endurance and fallback checks, and diagnostic alternatives.
+- [x] **Phase C** — Accessible map markers, report provenance, and controls for observation and simulated time changes.
+- [x] **Phase D** — “Can you trust this route?” walkthrough and reproducible evidence cases in the benchmark dashboard.
+
+Remaining research includes provenance and source authentication, evidence persistence, time-of-arrival validity, and observations for modelled measurements beyond availability. Follow the permanent final-stage requirement only after the core development versions are complete.
