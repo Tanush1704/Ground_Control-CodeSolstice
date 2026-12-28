@@ -7,7 +7,7 @@ import networkx as nx
 
 from .accessibility import Mobility
 from .endurance import ELEVATOR_SECONDS, RESTS, explore, itinerary, suitability, walking_mm
-from .mall_graph import DEFAULTS, FEATURES, GRAPH, MALL, NODES, encode_route
+from .mall_graph import DEFAULTS, FEATURES, GRAPH, MALL, NODES, closed_feature, encode_route
 
 State = tuple[str | None, str]
 SURVEY = MALL["accessibility"]
@@ -104,6 +104,7 @@ class PersonalRouter:
                     (previous, node), (node, following),
                     verified=not reasons,
                     metres=distance,
+                    effort=self.effort_cost(previous, node, following),
                     cost=distance + self.preference_cost(previous, node, following),
                 )
 
@@ -113,9 +114,9 @@ class PersonalRouter:
         edge = GRAPH[a][b]
         survey = edge.get("survey") or {}
         name = edge_name(a, b, edge, survey)
-        feature = edge.get("elevator") or edge.get("feature")
-        if edge["obstacle"] or (feature and not self.changes.get(feature, DEFAULTS[feature])):
-            return Decision(name, "closed", "is closed in this scenario.")
+        closed = closed_feature(edge, self.changes)
+        if edge["obstacle"] or closed:
+            return Decision(FEATURES[closed]["label"] if closed else name, "closed", "is closed in this scenario.")
 
         hard = self.profile.hard
         kind = survey.get("kind")
@@ -215,10 +216,26 @@ class PersonalRouter:
             + 14 * (prefs.avoid_elevators and kind == "lift")
         )
 
-    def search(self, start: str, previous: str | None = None, *, preferred: bool = False, unknown: bool = False):
+    def effort_cost(self, previous: str | None, a: str, b: str) -> float:
+        edge = GRAPH[a][b]
+        survey = edge.get("survey") or {}
+        kind = survey.get("kind")
+        distance = edge["distance"]
+        if kind == "lift":
+            return distance * .15
+        if kind == "stairs":
+            return distance * 3
+        if kind == "ramp":
+            ramp = SURVEY["ramps"].get(survey.get("fixture"), {})
+            return distance + 8 * (ramp.get("rise") or 0)
+        turn = 1 if previous and turning_angle(previous, a, b) > TURN_ANGLE else 0
+        manual = 2 if ROOMS.get(survey.get("door"), {}).get("type") == "manual" else 0
+        return distance + turn + manual
+
+    def search(self, start: str, previous: str | None = None, *, preferred: bool = False, unknown: bool = False, objective: str | None = None):
         state = (previous, start)
         graph = self.states if unknown else self.verified
-        return nx.single_source_dijkstra(graph, state, weight="cost" if preferred else "metres")
+        return nx.single_source_dijkstra(graph, state, weight=objective or ("cost" if preferred else "metres"))
 
     def best_paths(self, start: str, previous: str | None = None, preferred: bool = False) -> dict[str, list[State]]:
         _, paths = self.search(start, previous, preferred=preferred)
@@ -229,11 +246,12 @@ class PersonalRouter:
         return projected
 
     def journey(self, start: str, previous: str | None = None, walked: float = 0,
-                *, preferred: bool = False, unknown: bool = False):
-        key = (start, previous, walked, preferred, unknown)
+                *, preferred: bool = False, unknown: bool = False, objective: str | None = None):
+        weight = objective or ("cost" if preferred else "metres")
+        key = (start, previous, walked, weight, unknown)
         if key not in self.journeys:
             graph = self.states if unknown else self.verified
-            self.journeys[key] = explore(graph, (previous, start), walked, self.profile, self.changes, preferred=preferred)
+            self.journeys[key] = explore(graph, (previous, start), walked, self.profile, self.changes, objective=weight)
         return self.journeys[key]
 
     def reachable_nodes(self, start: str, *, unknown: bool = False) -> set[str]:
@@ -260,27 +278,35 @@ class PersonalRouter:
             for state in visited for next_state in graph.successors(state)
         }
 
-    def choose(self, start: str, end: str, previous: str | None = None, walked: float = 0) -> dict | None:
+    def choose(self, start: str, end: str, previous: str | None = None, walked: float = 0,
+               *, objective: str = "cost") -> dict | None:
         endurance = self.profile.endurance
         rests = []
         if start == end:
             nodes = [start]
-        elif endurance.max_distance is not None or self.profile.preferences.prefer_seating:
-            arrival = self.journey(start, previous, walked, preferred=True).destinations.get(end)
+        elif endurance.max_distance is not None or objective == "cost" and self.profile.preferences.prefer_seating:
+            arrival = self.journey(start, previous, walked, objective=objective).destinations.get(end)
             if arrival is None:
                 return None
             nodes, rests = itinerary(arrival, endurance)
         else:
-            path = self.best_paths(start, previous, preferred=True).get(end)
+            _, paths = self.search(start, previous, objective=objective)
+            path = next((path for (_, node), path in paths.items() if node == end), None)
             if path is None:
                 return None
             nodes = [node for _, node in path]
+        return self.describe_route(nodes, rests, previous)
+
+    def describe_route(self, nodes: list[str], rests: list[dict], previous: str | None = None) -> dict:
+        endurance = self.profile.endurance
         result = encode_route(nodes)
         for leg in result["legs"]:
             leg["walking_distance"] = walking_mm(leg) / 1000
         travel = sum(ELEVATOR_SECONDS if leg["elevator"] else leg["walking_distance"] / endurance.speed for leg in result["legs"])
         rest_time = sum(stop["seconds"] for stop in rests)
+        effort = sum(self.effort_cost(prior, a, b) for prior, a, b in zip([previous, *nodes], nodes, nodes[1:]))
         return result | {
+            "effort": round(effort, 3),
             "rests": rests,
             "duration_seconds": round(travel + rest_time),
             "rest_seconds": rest_time,
@@ -326,7 +352,7 @@ class PersonalRouter:
         return list(dict.fromkeys(reasons))
 
     def explanation(self, chosen: dict | None, conventional: dict | None, start: str,
-                    end: str, previous: str | None, walked: float = 0) -> str:
+                    end: str, previous: str | None, walked: float = 0, *, explain_preferences: bool = True) -> str:
         blocked = self.decisions_on(conventional["nodes"], previous) if conventional else []
         shortest_walk = self.endurance_decision(conventional, walked)
         if chosen is None:
@@ -367,7 +393,7 @@ class PersonalRouter:
                      if node in RESTS and suitability(RESTS[node], self.profile, self.changes) is None]
             if seats:
                 result += f" Passes suitable seating at {', '.join(seats)}."
-        if any(self.profile.preferences.model_dump().values()):
+        if explain_preferences and any(self.profile.preferences.model_dump().values()):
             if self.profile.endurance.max_distance is not None:
                 arrival = self.journey(start, previous, walked).destinations.get(end)
                 shortest = itinerary(arrival, self.profile.endurance)[0] if arrival else None
