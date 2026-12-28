@@ -8,7 +8,7 @@ import networkx as nx
 
 from .accessibility import Mobility
 from .evidence import EvidenceSnapshot
-from .mall_graph import DESTINATIONS, FEATURES, GRAPH, NODES, closed_feature, encode_route, feature_available, straight_line
+from .mall_graph import building, GRAPH, closed_feature, encode_route, feature_available, straight_line
 from .personalized import PersonalRouter
 
 Profile = Literal["pedestrian", "wheelchair", "elderly"]
@@ -49,7 +49,7 @@ def rejection(edge: dict, profile: Profile | None, changes: dict[str, bool]) -> 
 
 
 def filtered_graph(profile: Profile | None, changes: dict[str, bool]) -> nx.Graph:
-    return nx.subgraph_view(GRAPH, filter_edge=lambda a, b: rejection(GRAPH[a][b], profile, changes) is None)
+    return nx.subgraph_view(building().graph, filter_edge=lambda a, b: rejection(building().graph[a][b], profile, changes) is None)
 
 
 def route(start: str, end: str, profile: Profile | None, changes: dict[str, bool]) -> dict | None:
@@ -82,14 +82,14 @@ def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str,
         }
     accessible = route(start, end, profile, changes)
     skipped = {
-        rejection(GRAPH[leg["from"]][leg["to"]], profile, changes)
+        rejection(building().graph[leg["from"]][leg["to"]], profile, changes)
         for leg in (conventional or {}).get("legs", [])
     } - {None}
     if accessible is None:
         why = "The remaining shortest route requires " + ", ".join(sorted(skipped)) + "." if skipped else "Current closures disconnect the destination."
         explanation = "No accessible route available. " + why
     else:
-        lifts = list(dict.fromkeys(FEATURES[leg["elevator"]]["label"].lower() for leg in accessible["legs"] if leg["elevator"]))
+        lifts = list(dict.fromkeys(building().features[leg["elevator"]]["label"].lower() for leg in accessible["legs"] if leg["elevator"]))
         if "stairs" in skipped and lifts:
             explanation = f"Uses the {' and '.join(lifts)} to avoid stairs."
         elif lifts:
@@ -104,12 +104,12 @@ def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str,
 def distances(start: str, profile: RoutingProfile | None, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> dict[str, float]:
     reached = (PersonalRouter(profile, changes, evidence).reachable_distances(start) if isinstance(profile, Mobility)
                else nx.single_source_dijkstra_path_length(filtered_graph(profile, changes), start, weight="distance"))
-    return {target: reached[target] for target in DESTINATIONS if target in reached and target != start}
+    return {target: reached[target] for target in building().destinations if target in reached and target != start}
 
 
 def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float], evidence: EvidenceSnapshot | None = None) -> list[dict]:
     impacts = []
-    for id_, feature in FEATURES.items():
+    for id_, feature in building().features.items():
         if feature["type"] == "door" and not isinstance(profile, Mobility):
             continue
         state = evidence.state(id_) if evidence else None
@@ -133,7 +133,7 @@ def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool
 
 def metrics(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float], evidence: EvidenceSnapshot | None = None) -> dict:
     conventional = distances(start, None, changes)
-    targets = [target for target in DESTINATIONS if target != start]
+    targets = [target for target in building().destinations if target != start]
     inaccessible = [target for target in targets if target not in current]
     gaps = [length - conventional[target] for target, length in current.items() if target in conventional]
     impacts = feature_impacts(start, profile, changes, current, evidence)
@@ -199,12 +199,12 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool], evide
     dependencies = {"elevator", "ramp", "proposed"}
     if isinstance(profile, Mobility) and profile.endurance.max_distance is not None:
         dependencies.update({"rest", "proposed_rest"})
-    for id_, feature in FEATURES.items():
+    for id_, feature in building().features.items():
         if feature["type"] in dependencies and feature_available(id_, changes, evidence):
             dependent.update(reached.keys() - reached_if(changes | {id_: False}))
 
     categories = {}
-    for node in NODES:
+    for node in building().nodes:
         if node not in reached:
             categories[node] = "unknown" if node in possible else "unreachable"
         else:
@@ -214,7 +214,7 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool], evide
             categories[node] = "limited" if detour or node in dependent else "reachable"
 
     links = []
-    for a, b in GRAPH.edges:
+    for a, b in building().graph.edges:
         link = frozenset((a, b))
         if link not in reachable_links:
             status = "unknown" if link in possible_links else "unreachable"
