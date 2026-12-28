@@ -1,32 +1,40 @@
-import { defaultFeatures, type Changes, type Leg } from './mall'
+import { defaultFeatures, nodes, positionOf, type Changes, type Leg, type Position, type SceneFloor } from './mall'
 
-export type MotionLeg = { edge: Leg; from: number; to: number }
+export type PlaybackStatus = 'ready' | 'running' | 'paused' | 'arrived' | 'blocked'
+export type MotionLeg = { edge: Leg; from: number; to: number; exitOnly?: boolean }
 export type Motion = { legs: MotionLeg[]; index: number; progress: number; node: string }
 export const atNode = (node: string): Motion => ({ node, legs: [], index: 0, progress: 0 })
 export const rawProgress = ({ from, to }: MotionLeg, progress: number) => from + (to - from) * progress
+export const legDistance = ({ edge, from, to }: MotionLeg) => edge.distance * Math.abs(to - from)
+
+export function isClosed(edge: Leg, changes: Changes) {
+  const feature = edge.elevator || edge.feature
+  return Boolean(feature && !(changes[feature] ?? defaultFeatures[feature]))
+}
 
 export function handoff(motion: Motion, changes: Changes) {
   const leg = motion.legs[motion.index]
-  if (!leg) return { node: motion.node, prefix: null, emergency: false }
+  if (!leg) return { node: motion.node, prefix: null }
 
   const progress = rawProgress(leg, motion.progress)
-  const feature = leg.edge.elevator || leg.edge.feature
-  const closed = feature ? !(changes[feature] ?? defaultFeatures[feature]) : false
-  if (progress <= 0.00001) return { node: leg.edge.from, prefix: null, emergency: false }
-  if (progress >= 0.99999) return { node: leg.edge.to, prefix: null, emergency: false }
+  if (progress <= 0.00001) return { node: leg.edge.from, prefix: null }
+  if (progress >= 0.99999) return { node: leg.edge.to, prefix: null }
+  const closed = isClosed(leg.edge, changes)
+  // A visitor already inside a changed segment can only clear to their side of the barrier.
+  // An occupied elevator finishes at the nearer landing while closing to new journeys.
   const exit = closed ? (progress >= .5 ? 1 : 0) : leg.to
   return {
     node: exit ? leg.edge.to : leg.edge.from,
-    prefix: { edge: leg.edge, from: progress, to: exit },
-    emergency: closed,
+    prefix: { edge: leg.edge, from: progress, to: exit, exitOnly: closed },
   }
 }
 
-export function advance(motion: Motion, travel: number): Motion {
+export function advance(motion: Motion, travel: number, changes: Changes): Motion {
   let { progress, index, node } = motion
   while (motion.legs[index]) {
     const leg = motion.legs[index]
-    const length = leg.edge.distance * Math.abs(leg.to - leg.from)
+    if (isClosed(leg.edge, changes) && !leg.exitOnly) return atNode(node)
+    const length = legDistance(leg)
     const remaining = (1 - progress) * length
     if (travel < remaining) return { ...motion, progress: progress + travel / length, index, node }
     node = leg.to ? leg.edge.to : leg.edge.from
@@ -35,4 +43,37 @@ export function advance(motion: Motion, travel: number): Motion {
     progress = 0
   }
   return { ...motion, progress, index, node }
+}
+
+export function motionPosition(motion: Motion, floor: SceneFloor): Position {
+  const leg = motion.legs[motion.index]
+  if (!leg) return positionOf(motion.node, floor)
+  const from = positionOf(leg.edge.from, floor)
+  const to = positionOf(leg.edge.to, floor)
+  const fraction = rawProgress(leg, motion.progress)
+  return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction, from[2] + (to[2] - from[2]) * fraction]
+}
+
+export function legVector(leg: MotionLeg) {
+  const from = nodes[leg.edge.from], to = nodes[leg.edge.to]
+  const direction = Math.sign(leg.to - leg.from)
+  return { x: (to.x - from.x) * direction, z: (to.z - from.z) * direction }
+}
+
+export const exitNode = (leg: MotionLeg) => leg.to ? leg.edge.to : leg.edge.from
+
+export function motionFloor(motion: Motion) {
+  const leg = motion.legs[motion.index]
+  if (!leg) return nodes[motion.node].floor
+  const from = nodes[leg.edge.from].floor, to = nodes[leg.edge.to].floor
+  if (from === to) return from
+  const progress = rawProgress(leg, motion.progress)
+  return progress < .18 ? from : progress > .82 ? to : null
+}
+
+
+export function plannedStatus(previous: PlaybackStatus, hasRoute: boolean, legs: MotionLeg[]): PlaybackStatus {
+  if (!hasRoute) return legs.length && (previous === 'running' || legs[0].exitOnly) ? 'running' : 'blocked'
+  if (!legs.length) return 'arrived'
+  return previous === 'running' || previous === 'paused' ? previous : 'ready'
 }
