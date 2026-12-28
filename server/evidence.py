@@ -127,9 +127,16 @@ class EvidenceSnapshot:
 
     @classmethod
     def resolve(cls, simulation: SimulationEvidence) -> "EvidenceSnapshot":
-        now = simulation.as_of.astimezone(UTC)
-        reports: dict[str, list[Observation]] = {feature: [] for feature in sorted(simulation.monitored)}
-        for item in simulation.observations:
+        return cls.from_observations(simulation.as_of, simulation.monitored, simulation.observations)
+
+    @classmethod
+    def from_observations(cls, as_of: datetime, monitored: Iterable[str],
+                          observations: Iterable[Observation]) -> "EvidenceSnapshot":
+        if as_of.utcoffset() is None:
+            raise ValueError("Evidence evaluation time must include a timezone")
+        now = as_of.astimezone(UTC)
+        reports: dict[str, list[Observation]] = {feature: [] for feature in sorted(monitored)}
+        for item in observations:
             if item.feature_id in reports and item.observed_at <= now:
                 reports[item.feature_id].append(item)
         features = {}
