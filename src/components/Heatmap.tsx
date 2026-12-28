@@ -2,13 +2,14 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { InstancedMesh, Object3D } from 'three'
 import type { HeatmapResult, HeatStatus } from '../simulation/api'
+import { palette as brand } from '../palette'
 import { mall, nodes, positionOf, showsFloor, type Position, type SceneFloor } from '../simulation/mall'
 
 const palette = {
-  reachable: { color: '#1f9f69', label: 'Reachable' },
-  limited: { color: '#bf872e', label: 'Limited' },
-  unreachable: { color: '#d0524b', label: 'Unreachable' },
-  unknown: { color: '#8c9791', label: 'Unknown' },
+  reachable: { color: brand.lime, label: 'Reachable' },
+  limited: { color: brand.lavender, label: 'Limited' },
+  unreachable: { color: brand.coral, label: 'Unreachable' },
+  unknown: { color: brand.unknown, label: 'Unknown' },
 } satisfies Record<HeatStatus, { color: string; label: string }>
 
 const statuses = Object.keys(palette) as HeatStatus[]
@@ -30,8 +31,8 @@ function HeatBatch({ items, status, points }: { items: Marker[]; status: HeatSta
     mesh.computeBoundingSphere()
   }, [items])
   return <instancedMesh ref={ref} args={[undefined, undefined, items.length]} renderOrder={1}>
-    {points ? <cylinderGeometry args={[.5, .5, 1, 16]} /> : <boxGeometry args={[1, 1, 1]} />}
-    <meshBasicMaterial color={palette[status].color} transparent opacity={points ? .8 : .49} depthWrite={false} toneMapped={false} />
+    {points ? <cylinderGeometry args={[.5, .5, 1, status === 'reachable' || status === 'unknown' ? 16 : 4]} /> : <boxGeometry args={[1, 1, 1]} />}
+    <meshBasicMaterial color={palette[status].color} transparent opacity={points ? .9 : .64} depthWrite={false} toneMapped={false} />
   </instancedMesh>
 }
 
@@ -45,17 +46,24 @@ export function HeatmapOverlay({ data, floor }: { data: HeatmapResult | null; fl
       if (a.floor !== b.floor || !showsFloor(floor, a.floor)) continue
       const [x, y, z] = positionOf(link.from, floor, .078)
       const [u, , v] = positionOf(link.to, floor)
-      linkGroups[link.status].push({
-        at: [(x + u) / 2, y, (z + v) / 2],
-        scale: [.70, .012, Math.hypot(u - x, v - z)],
-        angle: Math.atan2(u - x, v - z),
-      })
+      const length = Math.hypot(u - x, v - z)
+      const dashed = link.status === 'limited' || link.status === 'unreachable'
+      const count = dashed ? Math.max(1, Math.ceil(length / .85)) : 1
+      const segment = length / count
+      for (let index = 0; index < count; index++) {
+        const fraction = (index + .5) / count
+        linkGroups[link.status].push({
+          at: [x + (u - x) * fraction, y, z + (v - z) * fraction],
+          scale: [.76, .012, dashed ? segment * .71 : length],
+          angle: Math.atan2(u - x, v - z),
+        })
+      }
     }
     for (const point of mall.nodes) {
       if (!showsFloor(floor, point.floor)) continue
       const size = point.destination ? .84 : .44
       pointGroups[data?.nodes[point.id] ?? 'unknown'].push({
-        at: positionOf(point.id, floor, .099), scale: [size, .012, size], angle: 0,
+        at: positionOf(point.id, floor, .099), scale: [size, .012, size], angle: (data?.nodes[point.id] === 'unreachable' ? Math.PI / 4 : 0),
       })
     }
     return { pointGroups, linkGroups }
@@ -78,15 +86,15 @@ export function HeatmapLegend({ data, loading, error, retry }: { data: HeatmapRe
     <div className="heatmap-legend" aria-label="Accessibility heatmap legend" aria-busy={loading}>
       <div className="heatmap-keys">
         {statuses.map(status => <span key={status} data-status={status}>
-          <i style={{ background: palette[status].color }} />{palette[status].label}<b>{counts[status]}</b>
+          <i aria-hidden="true" />{palette[status].label}<b>{counts[status]}</b>
         </span>)}
       </div>
       {loading && <small role="status">Evaluating navigation points…</small>}
       {error && <small role="status">Heatmap unavailable. <button onClick={retry}>Retry heatmap</button></small>}
       <details>
         <summary>Classification criteria <ChevronDown size={12} /></summary>
-        <p>Counts show navigation points. Green marks reachable points. Amber marks a route{criteria ? ` at least ${criteria.detour_metres} m and ${criteria.detour_percent}% longer` : ' with a significant detour'} or a point that depends on one elevator or ramp.</p>
-        <p>Red marks unreachable points and blocked or unsuitable links. Grey marks points awaiting evaluation.</p>
+        <p>Counts show navigation points. Chartreuse marks reachable points. Dashed lavender marks a route{criteria ? ` at least ${criteria.detour_metres} m and ${criteria.detour_percent}% longer` : ' with a significant detour'} or a point that depends on one elevator or ramp.</p>
+        <p>Coral marks unreachable points and blocked or unsuitable links. Grey marks points awaiting evaluation.</p>
       </details>
     </div>
   )
