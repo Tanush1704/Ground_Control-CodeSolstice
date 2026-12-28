@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getComparison, type Comparison } from '../simulation/api'
 import { destinations, duration, featureById, nodes, type Profile } from '../simulation/mall'
 import { configured, profileById, profiles } from '../simulation/mobility'
+import { EvidenceBadge } from './EvidencePanel'
 import { useSimulator } from '../simulation/store'
 
 const statusNames = { reachable: 'Reachable', limited: 'Limited', unreachable: 'Unreachable', unknown: 'Unverified' }
@@ -25,6 +26,8 @@ function Result({ result, profile, showRoute, showHeatmap }: {
       {[...liftNames].map(id => <span key={id}>{id === 'west_lift' ? 'West elevator' : 'East elevator'}</span>)}
     </p>
     <p className="mobility-hint">{routes.explanation}</p>
+    {itinerary?.evidence?.status === 'verified' && <p className="mobility-hint"><EvidenceBadge state="verified" /> Monitored fixtures</p>}
+    {routes.uncertain_alternative && <p className="mobility-hint">Uncertain alternative · {routes.uncertain_alternative.distance.toFixed(1)} m</p>}
     <dl className="profile-metrics">
       <div><dt>Estimated journey</dt><dd>{itinerary?.duration_seconds === undefined ? '—' : duration(itinerary.duration_seconds)}</dd></div>
       <div><dt>Scheduled rests</dt><dd>{itinerary ? itinerary.rests?.length || 'None' : '—'}</dd></div>
@@ -54,9 +57,9 @@ function Result({ result, profile, showRoute, showHeatmap }: {
 }
 
 export function ProfileComparison({ explore }: { explore: (profile: Profile, layer: 'route' | 'heatmap' | 'play') => void }) {
-  const { start, end, profile, mobility, changes, edits, enduranceDemoProfile, strategy } = useSimulator(useShallow(state => ({
+  const { start, end, profile, mobility, changes, edits, enduranceDemoProfile, strategy, evidenceVersion } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, profile: state.profile, mobility: state.mobility, changes: state.changes, edits: state.edits,
-    enduranceDemoProfile: state.enduranceDemoProfile, strategy: state.strategy,
+    enduranceDemoProfile: state.enduranceDemoProfile, strategy: state.strategy, evidenceVersion: state.evidenceVersion,
   })))
   const [comparisonProfile, setComparisonProfile] = useState<Profile>(mobility.endurance.max_distance !== null && profile !== 'pedestrian' ? 'pedestrian' : profile === 'powered' ? 'wheelchair' : 'powered')
   const other = profile === comparisonProfile ? (profile === 'powered' ? 'wheelchair' : 'powered') : comparisonProfile
@@ -65,12 +68,12 @@ export function ProfileComparison({ explore }: { explore: (profile: Profile, lay
     : configured(other, edits), [other, edits, enduranceDemoProfile])
   const [retries, setRetries] = useState(0)
   const [answer, setAnswer] = useState<{ key: string; scenarios: [Comparison, Comparison] | null }>()
-  const key = JSON.stringify([start, end, mobility, alternative, changes, strategy, retries])
+  const key = JSON.stringify([start, end, mobility, alternative, changes, strategy, evidenceVersion, retries])
   const result = answer?.key === key ? answer.scenarios : undefined
 
   useEffect(() => {
     const controller = new AbortController()
-    getComparison({ start, end, profile: mobility, changes, alternative, strategy }, controller.signal)
+    getComparison({ start, end, profile: mobility, changes, alternative, strategy, evidence: useSimulator.getState().evidence ?? undefined }, controller.signal)
       .then(scenarios => { if (!controller.signal.aborted) setAnswer({ key, scenarios }) })
       .catch(() => { if (!controller.signal.aborted) setAnswer({ key, scenarios: null }) })
     return () => controller.abort()
