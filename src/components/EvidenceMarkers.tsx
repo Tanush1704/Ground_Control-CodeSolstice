@@ -36,7 +36,7 @@ export function EvidenceMarkers({ floor }: { floor: SceneFloor }) {
     .slice(0, 6)
   const community = new Map<string, typeof reports[number]>()
   for (const report of reports) {
-    if (nodes[report.landmark_id] && showsFloor(floor, nodes[report.landmark_id].floor) && !community.has(report.feature_id)) {
+    if (featureById[report.feature_id] && nodes[report.landmark_id] && showsFloor(floor, nodes[report.landmark_id].floor) && !community.has(report.feature_id)) {
       community.set(report.feature_id, report)
     }
   }
