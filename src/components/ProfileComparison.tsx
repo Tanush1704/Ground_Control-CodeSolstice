@@ -5,7 +5,7 @@ import { getComparison, type Comparison } from '../simulation/api'
 import { destinations, duration, featureById, nodes, type Profile } from '../simulation/mall'
 import { configured, profileById, profiles } from '../simulation/mobility'
 import { EvidenceBadge } from './EvidencePanel'
-import { useSimulator } from '../simulation/store'
+import { evidenceParameters, useSimulator } from '../simulation/store'
 
 const statusNames = { reachable: 'Reachable', limited: 'Limited', unreachable: 'Unreachable', unknown: 'Unverified' }
 
@@ -73,7 +73,7 @@ export function ProfileComparison({ explore }: { explore: (profile: Profile, lay
 
   useEffect(() => {
     const controller = new AbortController()
-    getComparison({ start, end, profile: mobility, changes, alternative, strategy, evidence: useSimulator.getState().evidence ?? undefined }, controller.signal)
+    getComparison({ start, end, profile: mobility, changes, alternative, strategy, ...evidenceParameters(useSimulator.getState()) }, controller.signal)
       .then(scenarios => { if (!controller.signal.aborted) setAnswer({ key, scenarios }) })
       .catch(() => { if (!controller.signal.aborted) setAnswer({ key, scenarios: null }) })
     return () => controller.abort()
