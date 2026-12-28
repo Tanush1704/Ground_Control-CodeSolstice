@@ -1,3 +1,4 @@
+import type { RecoveryOutcome, RecoveryReason, Reports } from './checkpoints'
 import type { Mobility } from './mobility'
 import type { Changes, RoutePair } from './mall'
 import type { EvidenceInput, EvidenceSnapshot, EvidenceState } from './evidence'
@@ -59,6 +60,16 @@ export type EvidenceBenchmarkResult = {
   runs: (EvidenceMetrics & { strategy: string; scenario: string; recovered: boolean; uncertain: boolean })[]
 }
 
+type CheckpointScore = {
+  recovered: number; assisted_rest: number; stranded: number; wrong_origin: number; violations: number; unnecessary: number; ms: number
+}
+export type CheckpointBenchmarkResult = {
+  scenarios: string[]
+  strategies: (CheckpointScore & { id: string; label: string })[]
+  runs: { id: string; scenario: string; recovered: boolean; assisted_rest: boolean; wrong_origin: boolean; violations: number }[]
+  audit: { scenario: string; waypoint: string; outcome: RecoveryOutcome; message: string }[]
+}
+export const getCheckpointBenchmark = (signal: AbortSignal) => fetchBenchmark<CheckpointBenchmarkResult>('benchmark/checkpoints', signal)
 export const getBenchmark = (signal: AbortSignal) => fetchBenchmark<BenchmarkResult>('benchmark', signal)
 export const getEvidenceBenchmark = (signal: AbortSignal) => fetchBenchmark<EvidenceBenchmarkResult>('benchmark/evidence', signal)
 
@@ -81,10 +92,15 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal, tim
   return response.json()
 }
 
-type JourneyRequest = Scenario & { end: string; previous?: string; walked?: number; strategy?: Strategy }
+type JourneyRequest = Scenario & { end: string; previous?: string; walked?: number; strategy?: Strategy; reports?: Reports }
 export const getRoutes = (data: JourneyRequest & { segment?: Segment }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
 export const getFallbacks = (data: JourneyRequest & { nodes: string[]; rests: Record<number, string> }, signal?: AbortSignal) =>
   post<Assessment | null>('fallbacks', data, signal)
+export const getRecovery = (data: JourneyRequest & {
+  reason: RecoveryReason; affected?: string; remaining?: string[]; rest_stops?: Record<number, string>
+}, signal: AbortSignal) => post<{
+  outcome: RecoveryOutcome; changes: Changes; reports: Reports; routes: RoutePair | null; rest_node: string | null; message: string
+}>('recovery', data, signal, ANALYSIS_TIMEOUT_MS)
 export const getEvidence = (input: EvidenceInput, signal?: AbortSignal) => post<EvidenceSnapshot>('evidence', input, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
