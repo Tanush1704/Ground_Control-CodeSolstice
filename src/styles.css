@@ -321,3 +321,62 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
   *, *::before { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .camera-fade { opacity: 0; }
 }
+
+.mobility-settings { display: grid; gap: 6px; }
+.mobility-settings .field-label { margin: 0; }
+.profile-select { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--lime-wash); }
+.profile-select select { appearance: none; width: 100%; min-height: 30px; background: transparent; border-radius: 4px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.profile-select > svg { flex: none; pointer-events: none; }
+.mobility-disclosure summary, .compare-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; color: var(--ink); font-size: 11px; font-weight: 690; cursor: pointer; }
+.mobility-disclosure summary { list-style: none; }
+.mobility-disclosure summary::-webkit-details-marker { display: none; }
+.mobility-disclosure summary svg:last-child, .compare-toggle svg:last-child { margin-left: auto; }
+.mobility-disclosure[open] > summary svg:last-child, .compare-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.compare-toggle { margin-top: 6px; padding: 4px 8px; min-height: 33px; border: 1px solid #d9d1ee; border-radius: 7px; background: var(--violet-wash); color: var(--violet-ink); }
+.compare-toggle:hover, .compare-toggle[aria-expanded=true] { background: var(--lavender); }
+.mobility-hint { color: var(--quiet); font-size: 11px; line-height: 1.5; }
+.mobility-settings fieldset { min-width: 0; margin: 7px 0 3px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; }
+.mobility-settings legend, .mobility-subhead { padding: 0 3px; font-size: 11px; font-weight: 720; }
+.mobility-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 7px; }
+.mobility-field { display: grid; gap: 3px; min-width: 0; font-size: 11px; font-weight: 650; }
+.mobility-field small { color: var(--quiet); font-size: 10px; }
+.mobility-field input, .mobility-field select { width: 100%; min-width: 0; background: var(--white); border: 1px solid #a2afa5; border-radius: 6px; padding: 4px 6px; min-height: 31px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mobility-field input:invalid { outline: 1px solid var(--warning-ink); background: var(--warning-wash); }
+.mobility-checks { display: grid; gap: 3px; margin-top: 4px; }
+.mobility-check { display: flex; align-items: flex-start; gap: 5px; padding: 2px 0; font-size: 11px; cursor: pointer; }
+.mobility-check input { margin-top: 2px; accent-color: var(--ink); }
+.mobility-subhead { margin-top: 5px; padding: 0; }
+.profile-reset { display: flex; align-items: center; gap: 5px; padding: 5px 0; font-size: 11px; font-weight: 650; }
+.profile-reset:disabled { opacity: .58; }
+.route-findings { margin-top: 5px; }
+.decisions-list { display: grid; gap: 7px; max-height: 190px; overflow: auto; margin: 2px 0 4px; padding: 7px 8px; background: var(--warning-wash); color: var(--warning-ink); border-radius: 7px; font-size: 11px; line-height: 1.4; }
+.analysis-profile { margin-bottom: 9px; }
+.analysis-profile > .mobility-settings { padding: 5px 0; }
+.profile-comparison { padding: 14px; }
+.profile-comparison-header, .shared-trip { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.profile-comparison-header { margin-bottom: 10px; align-items: flex-start; }
+.shared-trip { justify-content: flex-start; flex-wrap: wrap; margin-top: 7px; font-size: 11px; color: var(--quiet); }
+.profile-comparison-header .mobility-field { flex: none; min-width: 130px; }
+.comparison-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.profile-result { min-width: 0; padding: 10px; border-radius: 8px; background: var(--paper); border: 1px solid var(--line); }
+.profile-result h3 { font-size: 14px; font-weight: 700; }
+.comparison-route { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 5px 0; font-size: 12px; }
+.comparison-route.danger { color: var(--warning-ink); }
+.comparison-route span { background: var(--lavender); color: var(--violet-ink); border-radius: 4px; padding: 1px 4px; font-size: 10px; font-weight: 650; }
+.profile-metrics { margin: 5px 0; padding: 4px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 11px; }
+.profile-metrics > div { display: flex; justify-content: space-between; gap: 5px; }
+.profile-metrics dd { margin: 0; white-space: nowrap; font-weight: 700; }
+.profile-destination-states { display: grid; gap: 3px; margin: 7px 0; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); }
+.profile-destination-states span { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; border-radius: 4px; padding: 2px 4px; background: var(--white); color: var(--ink); font-size: 10px; }
+.profile-destination-states small { color: var(--quiet); font-size: 9px; margin-left: auto; }
+.profile-destination-states i { width: 7px; height: 7px; border: 1px solid var(--ink); background: var(--lime); border-radius: 50%; }
+.profile-destination-states [data-heat="limited"] i { background: var(--lavender); border-radius: 0; transform: rotate(45deg); }
+.profile-destination-states [data-heat="unreachable"] i { background: var(--coral); border-radius: 0; }
+.profile-destination-states [data-heat="unknown"] i { background: #e8eae6; border-style: dashed; }
+.comparison-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.comparison-actions button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--white); font-size: 10px; font-weight: 660; }
+.comparison-actions button:hover { border-color: var(--ink); background: var(--lime-wash); }
+@media (max-width: 540px) {
+  .comparison-columns, .profile-comparison-header { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .profile-comparison-header .mobility-field { max-width: 220px; }
+}
