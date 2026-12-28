@@ -11,11 +11,11 @@ const icons = { wheelchair: Accessibility, pedestrian: Footprints, elderly: Pers
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
 export function Planner() {
-  const { start, end, profile, routes, status, speed, loading, error, notice, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
+  const { start, end, profile, routes, status, speed, loading, error, notice, approachDistance, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, profile: state.profile, routes: state.routes, status: state.status,
-    speed: state.speed, loading: state.loading, error: state.error, notice: state.notice,
+    speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance,
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
-    playable: Boolean(state.motion.legs[state.motion.index]),
+    playable: state.status !== 'blocked' && Boolean(state.motion.legs[state.motion.index]),
   })))
   const buttonText = status === 'running' ? 'Pause' : status === 'paused' ? 'Resume' : status === 'arrived' ? 'Arrived' : 'Start simulation'
   const distanceGap = routes?.conventional && routes.accessible
@@ -66,12 +66,12 @@ export function Planner() {
         <div className="route-choice conventional">
           <span className="route-swatch" />
           <div><b>Conventional</b><span>Shortest path</span></div>
-          <strong>{loading ? '…' : routes?.conventional ? metres(routes.conventional.distance) : '—'}</strong>
+          <strong>{loading ? '…' : routes?.conventional ? metres(routes.conventional.distance + approachDistance) : '—'}</strong>
         </div>
-        <div className="route-choice accessible">
+        <div className={'route-choice accessible' + (routes && !routes.accessible ? ' unavailable' : '')}>
           <span className="route-swatch" />
-          <div><b>Accessible</b><span>{routes && !routes.accessible ? 'No accessible route' : 'Profile-aware path'}</span></div>
-          <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance) : '—'}</strong>
+          <div><b>Accessible</b><span>{routes && !routes.accessible ? '' : 'Profile-aware path'}</span></div>
+          <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
         <div className={'route-note' + (error || (routes && !routes.accessible) ? ' danger' : '')} aria-live="polite">
           {error || (routes && !routes.accessible) ? <CircleAlert size={15} /> : <ArrowDownRight size={15} />}
