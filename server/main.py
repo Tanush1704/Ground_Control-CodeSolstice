@@ -6,6 +6,8 @@ from .resilient_routes import SegmentRequest, routed, locked_fallbacks
 from .resilience import Strategy
 from .accessibility import Mobility, PRESETS, Preset
 from .benchmark import benchmark
+from .evidence import EvidenceSnapshot, SimulationEvidence
+from .evidence_benchmark import evidence_benchmark
 from .mall_graph import FEATURES, GRAPH, NODES
 from .routing import analysis, heatmap, route_pair
 from .settings import allowed_origins
@@ -23,6 +25,7 @@ class Scenario(BaseModel):
     start: str
     profile: Mobility | Preset
     changes: dict[str, bool] = Field(default_factory=dict)
+    evidence: SimulationEvidence | None = None
 
 
 class RouteRequest(Scenario):
@@ -55,6 +58,19 @@ def validate_scenario(scenario: Scenario, *nodes: str) -> None:
         raise HTTPException(status_code=422, detail="Unknown infrastructure feature")
 
 
+def resolve_simulation(data: SimulationEvidence | None) -> EvidenceSnapshot | None:
+    if data is None:
+        return None
+    if data.monitored - FEATURES.keys() or any(report.feature_id not in data.monitored for report in data.observations):
+        raise HTTPException(status_code=422, detail="Evidence must reference monitored mall features")
+    return EvidenceSnapshot.resolve(data)
+
+
+@app.post("/api/evidence")
+def simulate_evidence(data: SimulationEvidence):
+    return resolve_simulation(data).payload()
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -65,11 +81,12 @@ def routes(payload: RouteRequest):
     validate_scenario(payload, payload.end)
     if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
         raise HTTPException(status_code=422, detail="The incoming connection must meet the start node")
+    evidence = resolve_simulation(payload.evidence)
     profile = routing_profile(payload.profile)
     if isinstance(profile, Mobility) and (payload.strategy or payload.segment):
         return routed(profile, payload.start, payload.end, payload.changes, payload.previous, payload.walked,
-                      payload.strategy or "balanced", payload.segment)
-    return route_pair(payload.start, payload.end, profile, payload.changes, payload.previous, payload.walked)
+                      payload.strategy or "balanced", payload.segment, evidence)
+    return route_pair(payload.start, payload.end, profile, payload.changes, payload.previous, payload.walked, evidence)
 
 
 @app.post("/api/fallbacks")
@@ -81,30 +98,31 @@ def fallbacks(payload: FallbackRequest):
     if not isinstance(profile, Mobility):
         raise HTTPException(status_code=422, detail="A functional profile is required")
     return locked_fallbacks(profile, payload.nodes, payload.changes, payload.previous, payload.walked, payload.rests,
-                            payload.strategy or "balanced")
+                            payload.strategy or "balanced", resolve_simulation(payload.evidence))
 
 
 @app.post("/api/analysis")
 def evaluate(payload: Scenario):
     validate_scenario(payload)
-    return analysis(payload.start, routing_profile(payload.profile), payload.changes)
+    return analysis(payload.start, routing_profile(payload.profile), payload.changes, resolve_simulation(payload.evidence))
 
 
 @app.post("/api/heatmap")
 def evaluate_heatmap(payload: Scenario):
     validate_scenario(payload)
-    return heatmap(payload.start, routing_profile(payload.profile), payload.changes)
+    return heatmap(payload.start, routing_profile(payload.profile), payload.changes, resolve_simulation(payload.evidence))
 
 
 @app.post("/api/compare")
 def compare(payload: CompareRequest):
     validate_scenario(payload, payload.end)
+    evidence = resolve_simulation(payload.evidence)
     return [
         {
-            "routes": routed(profile, payload.start, payload.end, payload.changes, None, 0, payload.strategy, None)
-            if payload.strategy and isinstance(profile, Mobility) else route_pair(payload.start, payload.end, profile, payload.changes),
-            "analysis": analysis(payload.start, profile, payload.changes),
-            "heatmap": heatmap(payload.start, profile, payload.changes),
+            "routes": routed(profile, payload.start, payload.end, payload.changes, None, 0, payload.strategy, None, evidence)
+            if payload.strategy and isinstance(profile, Mobility) else route_pair(payload.start, payload.end, profile, payload.changes, evidence=evidence),
+            "analysis": analysis(payload.start, profile, payload.changes, evidence),
+            "heatmap": heatmap(payload.start, profile, payload.changes, evidence),
         }
         for profile in (routing_profile(payload.profile), payload.alternative)
     ]
@@ -113,3 +131,8 @@ def compare(payload: CompareRequest):
 @app.get("/api/benchmark")
 def evaluate_benchmark():
     return benchmark()
+
+
+@app.get("/api/benchmark/evidence")
+def evaluate_evidence_benchmark():
+    return evidence_benchmark()
