@@ -8,11 +8,11 @@ import networkx as nx
 
 from .accessibility import Endurance, Mobility
 from .evidence import EvidenceSnapshot
-from .mall_graph import DEFAULTS, GRAPH, MALL, feature_available
+from .mall_graph import building, feature_available
 
 State = tuple[str | None, str]
-RESTS = {entry["node"]: entry for entry in MALL["restAreas"]}
-ELEVATOR_SECONDS = MALL["elevatorSeconds"]
+RESTS = building().rests
+ELEVATOR_SECONDS = building().layout["elevatorSeconds"]
 SEATING_DETOUR_METRES = 8
 
 
@@ -22,8 +22,8 @@ def walking_mm(leg: dict) -> int:
 
 def suitability(site: dict, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> str | None:
     feature = site["feature"]
-    if not changes.get(feature, DEFAULTS[feature]):
-        return "is temporarily unavailable." if DEFAULTS[feature] else "is a proposed bench."
+    if not changes.get(feature, building().defaults[feature]):
+        return "is temporarily unavailable." if building().defaults[feature] else "is a proposed bench."
     if not feature_available(feature, changes, evidence):
         return f"has {evidence.state(feature).value} evidence."
     endurance = profile.endurance
@@ -61,7 +61,7 @@ def explore(graph: nx.DiGraph, start: State, initial_walked: float, profile: Mob
     limit = round(endurance.max_distance * 1000) if endurance.max_distance is not None else None
     preferred = objective == "cost"
     prefer_seating = preferred and profile.preferences.prefer_seating
-    available = {node: site for node, site in RESTS.items() if suitability(site, profile, changes, evidence) is None}
+    available = {node: site for node, site in building().rests.items() if suitability(site, profile, changes, evidence) is None}
     weight = objective
     # More distance remaining can make a later connection possible, even after a longer detour.
     frontiers: dict[tuple[State, bool], list[Arrival]] = {}
@@ -103,7 +103,7 @@ def explore(graph: nx.DiGraph, start: State, initial_walked: float, profile: Mob
             target = following[1]
             walked = current.walked
             if limit is not None:
-                on_foot = walking_mm(GRAPH[node][target])
+                on_foot = walking_mm(building().graph[node][target])
                 walked += on_foot
                 if on_foot and walked > limit:
                     continue
