@@ -1,4 +1,4 @@
-import { duration, featureById, features, mall, nodes } from './mall'
+import { duration, featureById, features, lifts, mall, nodes, ramps, type Leg } from './mall'
 import { currentRest, exitNode, nextRest, legDistance, legVector, type Motion } from './motion'
 
 export type Instruction = { icon: 'ahead' | 'left' | 'right' | 'turn' | 'lift' | 'flag' | 'warning' | 'rest'; text: string; detail: string }
@@ -42,4 +42,23 @@ export function nextInstruction(motion: Motion, end: string): Instruction {
     return { icon: 'ahead', text: 'Continue ahead', detail: 'Next waypoint in ' + distance }
   }
   return { icon: 'flag', text: 'Continue to ' + target, detail: 'Destination in ' + distance }
+}
+
+export function accessibilityCue(leg: Leg): string | null {
+  const lift = lifts.find(([id]) => id === leg.boarding)?.[1]
+  if (lift && leg.boarding) return featureById[leg.boarding].label + ' door · ' + lift.clearWidth + ' m clear'
+  const ramp = Object.entries(ramps).find(([id]) => id === leg.feature)?.[1]
+  if (ramp) {
+    const a = nodes[ramp.from], b = nodes[ramp.to]
+    const grade = 100 * (ramp.rise - ramp.threshold) / Math.hypot(a.x - b.x, a.z - b.z)
+    return 'Ramp · ' + grade.toFixed(1) + '% slope'
+  }
+  if (leg.stairs) return 'Steps ahead'
+  const survey = mall.edges.find(edge =>
+    (edge.from === leg.from && edge.to === leg.to) || (edge.from === leg.to && edge.to === leg.from))?.survey
+  if (survey && 'door' in survey) {
+    const opening = mall.rooms.find(room => room.id === survey.door)?.opening
+    return opening ? 'Doorway · ' + opening.clearWidth + ' m clear' : 'Doorway ahead'
+  }
+  return null
 }
