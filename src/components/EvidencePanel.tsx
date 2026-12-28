@@ -2,6 +2,7 @@ import { ChevronDown, CircleHelp, Clock3, GitCompareArrows, OctagonX, ShieldChec
 import { useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { addEvidence, advanceEvidence, demoTime, evidenceLabels, exampleEvidence, type EvidenceState } from '../simulation/evidence'
+import { landmarkLabel } from '../simulation/checkpoints'
 import { defaultFeatures, featureById, features } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
 
@@ -69,6 +70,10 @@ export function EvidencePanel() {
           <div><dt>Operational status</dt><dd>{closed ? 'Closed in scenario' : record.state === 'verified' ? 'Reported operational' : record.state === 'unavailable' ? 'Reported unavailable' : 'Uncertain'}</dd></div>
           <div><dt>Last observation</dt><dd>{current ? formatTime(current.observed_at) : 'No observation yet'}</dd></div>
           <div><dt>Source</dt><dd>{current?.source ?? '—'}</dd></div>
+          {current?.scanner && <>
+            <div><dt>Review</dt><dd>Visitor confirmed · {current.scanner.input === 'sample' ? 'sample image' : current.scanner.input === 'upload' ? 'uploaded photo' : 'camera capture'}</dd></div>
+            <div><dt>Confirmed landmark</dt><dd>{landmarkLabel(current.scanner.landmark_id)}</dd></div>
+          </>}
           <div><dt>Evidence validity</dt><dd>{current ? Math.round(current.valid_for_seconds / 60) + ' min · until ' +
             formatTime(new Date(Date.parse(current.observed_at) + current.valid_for_seconds * 1000).toISOString()) : '—'}</dd></div>
           {current?.uncertainty_metres != null && <div><dt>Measurement uncertainty</dt><dd>±{current.uncertainty_metres} m</dd></div>}
