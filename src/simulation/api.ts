@@ -34,14 +34,16 @@ export type AnalysisResult = {
 
 export type Scenario = { start: string; profile: Profile; changes: Changes }
 
+const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+
 async function post<T>(resource: string, data: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch('/api/' + resource, {
+  const response = await fetch(apiOrigin + '/api/' + resource, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   })
-  if (!response.ok) throw new Error('Could not reach the simulation server. Check that FastAPI is running and try again.')
+  if (!response.ok) throw new Error('Could not reach the simulation server. Try again in a moment.')
   return response.json()
 }
 
