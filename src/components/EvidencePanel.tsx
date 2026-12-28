@@ -2,6 +2,7 @@ import { ChevronDown, CircleHelp, Clock3, GitCompareArrows, OctagonX, ShieldChec
 import { useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { addEvidence, advanceEvidence, demoTime, evidenceLabels, exampleEvidence, type EvidenceState } from '../simulation/evidence'
+import { communityEvidenceLabel } from '../simulation/community'
 import { landmarkLabel } from '../simulation/checkpoints'
 import { defaultFeatures, featureById, features } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
@@ -11,9 +12,11 @@ const icons: Record<EvidenceState, LucideIcon> = {
 }
 const formatTime = (time: string) => new Date(time).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
 
-export function EvidenceBadge({ state }: { state: EvidenceState }) {
-  const Icon = icons[state]
-  return <span className="evidence-badge" data-evidence={state}><Icon size={13} aria-hidden="true" />{evidenceLabels[state]}</span>
+export function EvidenceBadge({ state, community = false }: { state: EvidenceState; community?: boolean }) {
+  const Icon = community && state === 'verified' ? CircleHelp : icons[state]
+  return <span className="evidence-badge" data-evidence={community && state === 'verified' ? 'unknown' : state}>
+    <Icon size={13} aria-hidden="true" />{(community && communityEvidenceLabel(state)) || evidenceLabels[state]}
+  </span>
 }
 
 export function EvidencePanel() {
