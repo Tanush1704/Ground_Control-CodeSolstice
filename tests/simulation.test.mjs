@@ -46,13 +46,21 @@ test('an occupied elevator clears only to its nearer landing', () => {
   assert.equal(move.node, elevator.to)
   assert.equal(move.prefix.exitOnly, true)
   const onward = { ...atNode(elevator.from), legs: [move.prefix, { edge: elevator, from: 1, to: 0 }] }
-  assert.deepEqual(advance(onward, 100, changes), atNode(elevator.to))
+  assert.deepEqual(advance(onward, 100, changes), atNode(elevator.to, elevator.from))
 })
 
 test('the current edge adds remaining distance when the route is calculated from its endpoint', () => {
   const move = handoff(onEdge(corridor, .25), {})
   assert.equal(move.node, corridor.to)
   assert.equal(legDistance(move.prefix), 3)
+})
+
+test('arrival direction survives a replan at the same waypoint', () => {
+  const arrived = advance(onEdge(corridor, .75), 1, {})
+  assert.equal(arrived.previous, corridor.from)
+  const replanned = atNode(handoff(arrived, {}).node, arrived.previous)
+  assert.equal(handoff(replanned, {}).node, corridor.to)
+  assert.equal(replanned.previous, corridor.from)
 })
 
 test('same-floor navigation edges clear the procedural room walls', () => {
