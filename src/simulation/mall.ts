@@ -1,5 +1,6 @@
 import data from '../../data/mall.json'
 import type { MotionLeg } from './motion'
+import type { EvidenceState, RouteEvidence } from './evidence'
 import type { Assessment } from './resilience'
 
 export { profiles } from './mobility'
@@ -14,9 +15,9 @@ export type Feature = { id: string; label: string; type: string; available: bool
 export type Room = { id: string; floor: number; x: number; z: number; width: number; depth: number; door: number; entry?: string; theme: string; color: string; opening: { type: string; clearWidth: number; threshold: number } }
 export type Leg = { from: string; to: string; distance: number; feature: string | null; elevator: string | null; stairs: boolean; walking_distance?: number; gate?: string | null; boarding?: string | null }
 export type RestStop = { node: string; feature: string; index: number; seconds: number }
-export type Route = { nodes: string[]; legs: Leg[]; distance: number; rests?: RestStop[]; duration_seconds?: number; rest_seconds?: number }
-export type Decision = { name: string; code: string; detail: string }
-export type RoutePair = { conventional: Route | null; accessible: Route | null; explanation: string | null; exclusions?: Decision[]; resilience?: Assessment | null; recovery_prefix?: MotionLeg | null }
+export type Route = { nodes: string[]; legs: Leg[]; distance: number; rests?: RestStop[]; duration_seconds?: number; rest_seconds?: number; evidence?: RouteEvidence }
+export type Decision = { name: string; code: string; detail: string; feature_id?: string; evidence_state?: EvidenceState }
+export type RoutePair = { conventional: Route | null; accessible: Route | null; explanation: string | null; exclusions?: Decision[]; resilience?: Assessment | null; recovery_prefix?: MotionLeg | null; uncertain_alternative?: Route | null }
 export type Changes = Record<string, boolean>
 
 export const mall = data
