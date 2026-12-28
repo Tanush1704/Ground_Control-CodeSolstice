@@ -1,6 +1,6 @@
 import unittest
 
-from server.routing import GRAPH, analysis, filtered_graph, rejection, route, route_pair
+from server.routing import GRAPH, analysis, filtered_graph, heatmap, rejection, route, route_pair
 
 
 class RoutingTest(unittest.TestCase):
@@ -21,6 +21,8 @@ class RoutingTest(unittest.TestCase):
         pair = route_pair("entrance", "cinema", "wheelchair", {"west_lift": False, "east_lift": False})
         self.assertIsNone(pair["accessible"])
         self.assertIsNotNone(pair["conventional"])
+        self.assertIn("stairs", pair["explanation"])
+        self.assertIn("No accessible route available", pair["explanation"])
 
     def test_corridor_and_temporary_obstacle_remove_edges(self):
         changes = {"west_corridor": False, "temporary_obstacle": False}
@@ -71,3 +73,56 @@ class RoutingTest(unittest.TestCase):
     def test_same_node_is_already_reached(self):
         result = route("entrance", "entrance", "wheelchair", {})
         self.assertEqual(result, {"nodes": ["entrance"], "legs": [], "distance": 0})
+
+    def test_profiles_choose_appropriate_links_during_elevator_outage(self):
+        changes = {"west_lift": False, "east_lift": False}
+        self.assertTrue(any(leg["stairs"] for leg in route("entrance", "cinema", "pedestrian", changes)["legs"]))
+        for profile in ("wheelchair", "elderly"):
+            self.assertIsNone(route("entrance", "cinema", profile, changes))
+
+    def test_outage_and_restoration_recompute_all_metrics(self):
+        closed = analysis("entrance", "wheelchair", {"west_lift": False, "east_lift": False})
+        self.assertLess(closed["current"]["reachable"], closed["baseline"]["reachable"])
+        self.assertIn("cinema", closed["current"]["inaccessible"])
+        restored = analysis("entrance", "wheelchair", {"west_lift": True, "east_lift": True})
+        self.assertEqual(restored["current"], restored["baseline"])
+        added = analysis("entrance", "wheelchair", {"proposed_ramp": True})
+        self.assertNotIn("lounge", added["current"]["inaccessible"])
+        self.assertEqual(added["current"]["reachability"], 100)
+
+    def test_heatmap_tracks_profile_origin_and_elevator_outages(self):
+        closed = {"west_lift": False, "east_lift": False}
+        baseline = heatmap("entrance", "wheelchair", {})
+        self.assertEqual(baseline["nodes"]["cinema"], "limited")
+        self.assertEqual(heatmap("entrance", "wheelchair", closed)["nodes"]["cinema"], "unreachable")
+        self.assertEqual(heatmap("entrance", "pedestrian", closed)["nodes"]["cinema"], "reachable")
+        from_cinema = heatmap("cinema", "wheelchair", closed)
+        self.assertEqual(from_cinema["nodes"]["entrance"], "unreachable")
+        self.assertEqual(from_cinema["nodes"]["cinema"], "reachable")
+        self.assertEqual(heatmap("entrance", "wheelchair", {"west_lift": True, "east_lift": True}), baseline)
+
+    def test_heatmap_tracks_corridor_and_ramp_availability(self):
+        changed = heatmap("entrance", "wheelchair", {"west_corridor": False, "washroom_ramp": False, "proposed_ramp": True})
+        links = {frozenset((link["from"], link["to"])): link["status"] for link in changed["links"]}
+        self.assertEqual(links[frozenset(("west_south", "west_ground"))], "unreachable")
+        self.assertEqual(changed["nodes"]["washroom"], "unreachable")
+        self.assertEqual(changed["nodes"]["lounge"], "limited")
+
+    def test_before_after_reports_counts_and_newly_accessible_destinations(self):
+        change = analysis("entrance", "wheelchair", {"proposed_ramp": True})
+        self.assertEqual((change["baseline"]["reachable"], change["current"]["reachable"]), (10, 11))
+        self.assertEqual(change["comparison"]["newly_accessible"], ["lounge"])
+        self.assertEqual(change["comparison"]["reachability_change_pp"], 9.1)
+        self.assertEqual(change["comparison"]["relative_reachability_change"], 10)
+        self.assertEqual(change["comparison"]["shared_distance_change"], 0)
+        self.assertEqual(
+            change["comparison"]["average_distance_change"],
+            round(change["current"]["average_distance"] - change["baseline"]["average_distance"], 1),
+        )
+
+    def test_reachable_sets_can_differ_when_the_total_count_does_not(self):
+        change = analysis("entrance", "wheelchair", {"proposed_ramp": True, "washroom_ramp": False})
+        self.assertEqual(change["comparison"]["reachability_change_pp"], 0)
+        self.assertEqual(change["comparison"]["newly_accessible"], ["lounge"])
+        self.assertEqual(change["comparison"]["newly_inaccessible"], ["washroom"])
+        self.assertIsNotNone(change["comparison"]["average_distance_change"])
