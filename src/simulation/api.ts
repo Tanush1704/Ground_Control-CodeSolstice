@@ -1,3 +1,4 @@
+import { apiOrigin, buildingHeaders } from './building'
 import type { ReportInput, ReportPage, ReportSubmission } from './community'
 import type { RecoveryOutcome, RecoveryReason, Reports } from './checkpoints'
 import type { Mobility } from './mobility'
@@ -80,15 +81,18 @@ async function fetchBenchmark<T>(resource: string, signal: AbortSignal): Promise
   return response.json()
 }
 
-const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+export class BuildingRevisionError extends Error {
+  constructor() { super('The building has changed. Reload the building to continue.') }
+}
 
 async function post<T>(resource: string, data: object, signal?: AbortSignal, timeoutMs = 8_000): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...buildingHeaders() },
     body: JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
+  if (response.status === 409) throw new BuildingRevisionError()
   if (!response.ok) throw new Error('Could not reach the simulation server. Try again in a moment.')
   return response.json()
 }
@@ -118,8 +122,9 @@ export const saveCommunityReport = (input: ReportInput) => post<ReportSubmission
 
 async function getReportData<T>(resource: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
-    cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+    cache: 'no-store', headers: buildingHeaders(), signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
   })
+  if (response.status === 409) throw new BuildingRevisionError()
   if (!response.ok) throw new Error('Community reports unavailable')
   return response.json()
 }
