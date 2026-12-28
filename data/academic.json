@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "name": "Northbridge Learning Centre",
+  "provenance": "Original synthetic academic building and schematic floor plans created for GroundControl V5. Dimensions are simulated fixtures, not a survey of an existing site.",
+  "width": 28,
+  "depth": 20,
+  "floor_height": 4,
+  "floors": [
+    {
+      "id": 0,
+      "label": "Ground floor",
+      "plan": {
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAjAAAAGQCAIAAAA/Z81LAAAIwUlEQVR4nO3ZMcogRRCA0b2zmZnnMDL2VoKBYCqbKggbKOiv1c18s/XgHaBhqusbZj59/u1XAHjcp8dPAACfBQmACEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASBAmABEECIEGQAEgQJAASLgbpm+++5eMeHwWAZ90N0s+//MRHCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICUIEoAgJQgSgCAlCBKAICXcC9L3P/7w+JABfIQgJVwK0h81+tPjcwbwrwQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkAAEKUGQAAQpQZAABClBkADWBenLjgYmHl9efH12BenxOwxfk8f3F18ZQQL+p8f3F1+ZpUF6/CR/cekfEtwgSFwiSAmCxIsIEpcIUoIg8SKCxCWClCBIvIggcYkgJQgSLyJIXCJICYLEiwgSlwhSgiDxIoLEJYKUIEi8iCBxiSAlCBIvIkhcIkgJgsSLCBKXCFKCIPEigsQlgpQgSLyIIHGJICUIEi8iSFwiSAmCxIsIEpcIUoIg8SKCxCWClCBIvIggcYkgJQgSLyJIXCJICYLEiwgSlwhSgiDxIoLEJYKUIEi8iCBxiSAlCBIvIkhcIkgJgsSLCBKXCFKCIPEigsQlgpQgSLyIIHGJICUIEi8iSFwiSAmCxIsIEpcIUoIg8SKCxCWClCBIvIggccndINV8uUiPn+TvHh8F+KCrQXr8JvIRl0brYpCCvNnB3O0gPf7Fgn8mSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMGcIC0nSGcIEswJ0nKCdIYgwZwgLSdIZwgSzAnScoJ0hiDBnCAtJ0hnCBLMCdJygnSGIMHcl3vEBz2eEEEqEiSYe3y/v9HjFRGkIjWCucf3+7s8nhBBAvjP/EPqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRgBUHqEyRghT+WHX2Xnr4gAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZAgSAAkCBIACYIEQIIgAZDwO4hghug5p226AAAAAElFTkSuQmCC",
+        "pixel_width": 560,
+        "pixel_height": 400,
+        "metres_per_pixel": 0.05,
+        "source": "Original synthetic Northbridge schematic"
+      }
+    },
+    {
+      "id": 1,
+      "label": "Teaching level",
+      "plan": {
+        "image": "data:image/png;base64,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0maCBBQRpM0ECSgiSJsJElBEkDYTJKCIIG0mSEARQdpMkIAigrSZIAFFBGkzQQKKCNJmggQUEaTNBAkoIkibCRJQRJA2EySgiCBtJkhAEUHaTJCAIoK0mSABRQRpM0ECigjSZoIEFBGkzQQJKCJImwkSUESQNhMkoIggbSZIQBFB2kyQgCKCtJkgAUUEaTNBAooI0maCBBQRpM0ECSgiSJsJElBEkDYTJKCIIG0mSEARQdpMkIAigrSZIAFFBGkzQQKKCNJmggQUEaTNBAkoIkibCRJQRJA2EySgiCBtJkhAEUHaTJCAIoK0mSABRQRpM0ECigjSZoIEFBGkzQQJKCJImwkSUESQNhMkoIggbSZIQBFB2kyQgCKCtJkgAUUEaTNBAooI0maCBBQRpM0ECSgiSJv9CBL83339vNlHkDb7+p/Fbl+/cJYRpOW+/mex1ddvm30ECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAEQQJAAiCBIAEQQJgAiCBEAEQQIggiABEEGQAIggSABEECQAIggSABEECYAIggRABEECIIIgARBBkACIIEgARBAkACIIEgARBAmACIIEQARBAiCCIAEQQZAAiCBIAET4L+N+bm0YR34SAAAAAElFTkSuQmCC",
+        "pixel_width": 560,
+        "pixel_height": 400,
+        "metres_per_pixel": 0.05,
+        "source": "Original synthetic Northbridge schematic"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "entrance",
+      "label": "Main entrance",
+      "floor": 0,
+      "x": -10,
+      "z": 6,
+      "kind": "entrance",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "reception",
+      "label": "Reception",
+      "floor": 0,
+      "x": -10,
+      "z": 2,
+      "kind": "junction",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "teaching_ground",
+      "label": "Teaching lift lobby",
+      "floor": 0,
+      "x": -6,
+      "z": 2,
+      "kind": "lift",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "atrium_seat",
+      "label": "Atrium bench",
+      "floor": 0,
+      "x": -2,
+      "z": 2,
+      "kind": "rest",
+      "measurement": "measured",
+      "turn_clearance": 2.4,
+      "seat_back": true,
+      "seat_arms": true,
+      "aid_space": 1.5
+    },
+    {
+      "id": "public_ground",
+      "label": "Public lift lobby",
+      "floor": 0,
+      "x": 4,
+      "z": 2,
+      "kind": "lift",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "stairs_ground",
+      "label": "Stair landing",
+      "floor": 0,
+      "x": -6,
+      "z": 0,
+      "kind": "junction",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "teaching_upper",
+      "label": "Teaching lift lobby",
+      "floor": 1,
+      "x": -6,
+      "z": 2,
+      "kind": "lift",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "public_upper",
+      "label": "Public lift lobby",
+      "floor": 1,
+      "x": 4,
+      "z": 2,
+      "kind": "lift",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "upper_hall",
+      "label": "Teaching concourse",
+      "floor": 1,
+      "x": 0,
+      "z": 2,
+      "kind": "junction",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "stairs_upper",
+      "label": "Stair landing",
+      "floor": 1,
+      "x": -6,
+      "z": 0,
+      "kind": "junction",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "lab",
+      "label": "Design studio",
+      "floor": 1,
+      "x": -6,
+      "z": -4,
+      "kind": "destination",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "reading_ramp",
+      "label": "Reading room approach",
+      "floor": 0,
+      "x": 4,
+      "z": 6,
+      "kind": "junction",
+      "measurement": "measured",
+      "turn_clearance": 2.4
+    },
+    {
+      "id": "reading",
+      "label": "Reading room",
+      "floor": 0,
+      "x": 9,
+      "z": 6,
+      "kind": "destination",
+      "measurement": "measured",
+      "turn_clearance": 2.4,
+      "elevation": 0.26
+    }
+  ],
+  "connections": [
+    {
+      "id": "entry_door",
+      "label": "Main entrance door",
+      "source": "entrance",
+      "target": "reception",
+      "kind": "door",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile",
+      "door_type": "automatic"
+    },
+    {
+      "id": "west_hall",
+      "label": "West concourse",
+      "source": "reception",
+      "target": "teaching_ground",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "atrium_west",
+      "label": "Atrium west passage",
+      "source": "teaching_ground",
+      "target": "atrium_seat",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "atrium_east",
+      "label": "Atrium east passage",
+      "source": "atrium_seat",
+      "target": "public_ground",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "ground_stairs",
+      "label": "Ground stair approach",
+      "source": "teaching_ground",
+      "target": "stairs_ground",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "teaching_lift",
+      "label": "Teaching lift",
+      "source": "teaching_ground",
+      "target": "teaching_upper",
+      "kind": "elevator",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.1,
+      "threshold": 0.005,
+      "surface": "metal",
+      "cabin_width": 1.35,
+      "cabin_depth": 1.6,
+      "door_type": "automatic"
+    },
+    {
+      "id": "public_lift",
+      "label": "Public lift",
+      "source": "public_ground",
+      "target": "public_upper",
+      "kind": "elevator",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.45,
+      "threshold": 0.005,
+      "surface": "metal",
+      "cabin_width": 1.7,
+      "cabin_depth": 1.95,
+      "door_type": "automatic"
+    },
+    {
+      "id": "stairs",
+      "label": "Main stair",
+      "source": "stairs_ground",
+      "target": "stairs_upper",
+      "kind": "stairs",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile",
+      "steps": 20
+    },
+    {
+      "id": "upper_west",
+      "label": "Teaching west corridor",
+      "source": "teaching_upper",
+      "target": "upper_hall",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "upper_east",
+      "label": "Teaching east corridor",
+      "source": "upper_hall",
+      "target": "public_upper",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "upper_stairs",
+      "label": "Upper stair approach",
+      "source": "stairs_upper",
+      "target": "teaching_upper",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "studio_door",
+      "label": "Design studio doorway",
+      "source": "teaching_upper",
+      "target": "lab",
+      "kind": "door",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile",
+      "door_type": "open"
+    },
+    {
+      "id": "studio_stairs",
+      "label": "Studio approach from stairs",
+      "source": "stairs_upper",
+      "target": "lab",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "reading_walk",
+      "label": "Reading room corridor",
+      "source": "public_ground",
+      "target": "reading_ramp",
+      "kind": "corridor",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "tile"
+    },
+    {
+      "id": "reading_slope",
+      "label": "Reading room ramp",
+      "source": "reading_ramp",
+      "target": "reading",
+      "kind": "ramp",
+      "available": true,
+      "measurement": "measured",
+      "width": 1.8,
+      "threshold": 0.005,
+      "surface": "rubber"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "reception-room",
+      "label": "Reception",
+      "floor": 0,
+      "x": -10,
+      "z": 1,
+      "width": 5,
+      "depth": 5
+    },
+    {
+      "id": "reading-room",
+      "label": "Reading room",
+      "floor": 0,
+      "x": 9,
+      "z": 6,
+      "width": 7,
+      "depth": 5
+    },
+    {
+      "id": "design-studio",
+      "label": "Design studio",
+      "floor": 1,
+      "x": -6,
+      "z": -5,
+      "width": 9,
+      "depth": 6
+    },
+    {
+      "id": "seminar-wing",
+      "label": "Seminar wing",
+      "floor": 1,
+      "x": 7,
+      "z": -4,
+      "width": 8,
+      "depth": 6
+    }
+  ]
+}
