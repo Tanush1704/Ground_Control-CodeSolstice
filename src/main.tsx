@@ -1,22 +1,87 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Box, ChartNoAxesCombined, CircleHelp, FlaskConical, Layers3, MapPin, Play, Route } from 'lucide-react'
+import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, MapPin, Play, Route } from 'lucide-react'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
+import { GuidedDemo } from './components/GuidedDemo'
 import { Planner } from './components/Planner'
+import { mall, type CameraMode } from './simulation/mall'
+import { motionFloor } from './simulation/motion'
 import { useSimulator } from './simulation/store'
 import './styles.css'
 
 const Viewport = lazy(() => import('./components/Viewport'))
 
 function App() {
+  const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis'>('navigation')
+  const [heatmap, setHeatmap] = useState(false)
+  const [cameraMode, setCameraMode] = useState<CameraMode>('overview')
   const [demoRevision, setDemoRevision] = useState(0)
+  const routeLoading = useSimulator(state => state.loading)
   const reset = useSimulator(state => state.reset)
   const loadDemo = useSimulator(state => state.scenario)
   const navigation = mode === 'navigation'
   const analysis = useAnalysis(!navigation)
 
   useEffect(reset, [reset])
+
+  function loadPreset() {
+    loadDemo()
+    setMode('navigation')
+    setCameraMode('overview')
+    setHeatmap(false)
+    setDemoRevision(revision => revision + 1)
+  }
+
+  function openStep(step: number) {
+    const state = useSimulator.getState()
+    if (state.status === 'running') state.play()
+    const wrongVisitor = state.start !== mall.demo.start || state.end !== mall.demo.end || state.profile !== mall.demo.profile
+    const needsGround = step >= 4 && step <= 7 && motionFloor(state.motion) !== 0
+    const restart = guide === null || step <= guide || wrongVisitor || needsGround
+    if (restart) loadPreset()
+
+    const store = useSimulator.getState()
+    if (step === 1 && !restart) store.select({ end: mall.demo.end })
+    if (step === 4 || restart && (step === 5 || step === 6)) {
+      store.setInfrastructure({ west_lift: false }, 'West elevator closed.')
+    } else if (step === 7) {
+      store.setInfrastructure({ west_lift: false, east_lift: false }, 'Both elevators closed.')
+    } else if (step === 8 || restart && step === 9) {
+      store.setInfrastructure({ proposed_ramp: true }, 'Both elevators restored. Lounge ramp added.')
+    }
+    setGuide(step)
+    setMode(step === 9 ? 'analysis' : 'navigation')
+    setCameraMode(step === 3 || step === 4 ? 'first' : step === 5 ? 'follow' : 'overview')
+    setHeatmap(step >= 6)
+    if (step === 6) setDemoRevision(revision => revision + 1)
+  }
+
+  function closeGuide() {
+    const simulation = useSimulator.getState()
+    if (simulation.status === 'running') simulation.play()
+    setGuide(null)
+  }
+
+  useEffect(() => {
+    if (guide !== 3 && guide !== 5) return
+    let startingNode: string | null = null
+    let completed = false
+    const preview = (state: ReturnType<typeof useSimulator.getState>) => {
+      if (completed || state.loading || state.error || !state.routes?.accessible) return
+      if (startingNode === null && state.motion.legs[state.motion.index]) {
+        startingNode = state.motion.node
+        state.setSpeed(guide === 3 ? .5 : 1)
+        if (state.status !== 'running') state.play()
+      } else if (startingNode !== null && startingNode !== state.motion.node) {
+        completed = true
+        if (state.status === 'running') state.play()
+      }
+    }
+    const unsubscribe = useSimulator.subscribe(preview)
+    preview(useSimulator.getState())
+    return unsubscribe
+  }, [guide])
 
   const description = navigation
     ? 'Compare routes and see how accessibility changes the journey.'
@@ -34,7 +99,12 @@ function App() {
             <button aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Navigation Simulator</span></button>
             <button aria-current={!navigation ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure Analysis</span></button>
           </nav>
-          <button className="demo-button" onClick={() => { loadDemo(); setMode('navigation'); setDemoRevision(revision => revision + 1) }}><Play size={13} fill="currentColor" /><span>Load demo</span></button>
+          <div className="header-actions">
+            <button className="demo-button" aria-label="Load demo" title="Load demo" onClick={() => { setGuide(null); loadPreset() }}><Play size={13} fill="currentColor" /><span>Load demo</span></button>
+            <button className="demo-button guided-launch" aria-label="Experience the Difference" onClick={() => openStep(0)}>
+              <Compass size={15} /><span className="guided-desktop-label">Experience the Difference</span><span className="guided-mobile-label">Guided demo</span>
+            </button>
+          </div>
         </div>
       </header>
       <main className="workspace">
@@ -49,11 +119,12 @@ function App() {
             <span><FlaskConical size={15} /> Synthetic model</span>
           </div>
         </section>
+        {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         <div className="simulation-layout">
           {navigation ? <Planner /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
-              <Viewport navigation={navigation} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
+              <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
             <InfrastructureControls />
           </div>
