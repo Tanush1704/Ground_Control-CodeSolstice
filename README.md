@@ -2,6 +2,14 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V4.2 community reporting
+
+Open **Community reports → Cross-session demonstration and evidence checks**. With a fresh report database, use one session to plan Main entrance to Cinema with the manual wheelchair profile. Enable **Include community reports in navigation**. Open the second session from the walkthrough and submit a five-minute West elevator outage. The first session can see the report after a refresh and use the East elevator if available. Both sessions share the same local server and SQLite file. Manual submissions, including the walkthrough report, remain in that file. The walkthrough uses simulated infrastructure and self-reported source labels.
+
+Select **Run isolated evidence checks** to replay eight fixed cases on temporary SQLite files. The run checks duplicate retries, disagreements, delayed reports, expiry, later availability, an unrelated report and an incompatible lift. It compares each route with a baseline using the same profile and no saved reports. A false clear means a fixture expected to be blocked or uncertain became operational in the evidence result or appeared in the recommended route. The local reference run passed **8 of 8** with **zero false clears** and **zero route constraint violations**. These cases exercise deterministic simulation behavior.
+
+The server retains expired records because they can still affect evidence resolution. There is currently no per-report deletion or source authentication. To try an empty reporting session, launch the backend with `GROUNDCONTROL_REPORT_DB` set to a separate SQLite path. For local copies, SQLite’s backup operation preserves evidence history and duplicate identity. The regression suite verifies reopening a backup in a separate file.
+
 ## V4.1 accessibility scanner
 
 Run the V4 local setup below, then open **Accessibility scanner** in the route planner. Start the camera explicitly, upload a JPEG, PNG or WebP up to 20 MB, or choose a labelled sample. The camera works on localhost and secure origins that allow camera access. A denied or unavailable camera leaves upload and sample scanning available.
