@@ -9,6 +9,7 @@ type Entry = {
   id: string
   layer: number
   content: ReactNode
+  interactive: boolean
   attach: (element: HTMLDivElement | null) => void
 }
 
@@ -35,9 +36,9 @@ const LabelContext = createContext<Registry | null>(null)
 
 function Overlay({ registry }: { registry: Registry }) {
   const labels = useSyncExternalStore(registry.subscribe, registry.current)
-  return <div className="map-overlay" aria-hidden="true">
+  return <div className="map-overlay">
     {labels.map(label => (
-      <div className="projected-label" key={label.id} ref={label.attach} style={{ zIndex: label.layer }}>{label.content}</div>
+      <div className="projected-label" aria-hidden={label.interactive ? undefined : true} key={label.id} ref={label.attach} style={{ zIndex: label.layer }}>{label.content}</div>
     ))}
   </div>
 }
@@ -50,7 +51,7 @@ export function MapOverlay({ children }: { children: ReactNode }) {
   </LabelContext.Provider>
 }
 
-export function MapLabel({ position, children, layer = 10 }: { position: Position; children: ReactNode; layer?: number }) {
+export function MapLabel({ position, children, layer = 10, interactive = false }: { position: Position; children: ReactNode; layer?: number; interactive?: boolean }) {
   const registry = useContext(LabelContext)!
   const id = useId()
   const anchor = useRef<Group>(null)
@@ -64,8 +65,8 @@ export function MapLabel({ position, children, layer = 10 }: { position: Positio
 
   useLayoutEffect(() => () => registry.remove(id), [id, registry])
   useLayoutEffect(() => {
-    registry.register({ id, layer, content: children, attach })
-  }, [registry, id, layer, children, attach])
+    registry.register({ id, layer, content: children, attach, interactive })
+  }, [registry, id, layer, children, attach, interactive])
 
   useFrame(({ camera, size }) => {
     if (!anchor.current || !element.current) return
