@@ -7,13 +7,15 @@ import { Benchmark } from './components/Benchmark'
 import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
 import { EvidenceDemo, evidenceDemoScenario } from './components/EvidenceDemo'
+import { BuildingSelector } from './components/BuildingSelector'
+import { activeBuilding } from './simulation/building'
 import { CommunityReports } from './components/CommunityReports'
 import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
 import { ProfileComparison } from './components/ProfileComparison'
 import { Planner } from './components/Planner'
 import { demoTime, type EvidenceInput } from './simulation/evidence'
-import { mall, type CameraMode, type Profile } from './simulation/mall'
+import { isMall, mall, type CameraMode, type Profile } from './simulation/mall'
 import { motionFloor } from './simulation/motion'
 import { useSimulator } from './simulation/store'
 import './styles.css'
@@ -41,6 +43,7 @@ function App() {
   const analysis = useAnalysis(mode === 'analysis')
 
   useEffect(reset, [reset])
+  useEffect(() => { document.title = "GroundControl | " + mall.name }, [])
 
   useEffect(() => {
     const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
@@ -243,9 +246,9 @@ function App() {
           </nav>
           <div className="header-actions">
             <button className="demo-button" aria-label="Load demo" title="Load demo" onClick={() => { setGuide(null); loadPreset() }}><Play size={13} fill="currentColor" /><span>Load demo</span></button>
-            <button className="demo-button guided-launch" aria-label="Experience the Difference" onClick={() => openStep(0)}>
+            {isMall && <button className="demo-button guided-launch" aria-label="Experience the Difference" onClick={() => openStep(0)}>
               <Compass size={15} /><span className="guided-desktop-label">Experience the Difference</span><span className="guided-mobile-label">Guided demo</span>
-            </button>
+            </button>}
           </div>
         </div>
       </header>
@@ -255,10 +258,11 @@ function App() {
             <h1 id="page-title">{mall.name}</h1>
           </div>
           <div className="model-info">
-            <span><Layers3 size={15} /> 2 floors</span>
-            <span><FlaskConical size={15} /> Synthetic model</span>
+            <span><Layers3 size={15} /> {mall.floors.length} {mall.floors.length === 1 ? 'floor' : 'floors'}</span>
+            <span><FlaskConical size={15} /> {activeBuilding?.document ? 'Configured model' : 'Synthetic model'}</span>
           </div>
         </section>
+        <BuildingSelector compare={() => { if (!compare) toggleComparison(); setMode('navigation') }} />
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         {resilienceStep !== null && mode !== 'benchmark' && <ResilienceDemo step={resilienceStep}
           next={resilienceNext} close={() => setResilienceStep(null)} benchmark={() => showBenchmark()} />}
