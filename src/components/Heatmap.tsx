@@ -9,7 +9,7 @@ const palette = {
   reachable: { color: brand.lime, label: 'Reachable' },
   limited: { color: brand.lavender, label: 'Limited' },
   unreachable: { color: brand.coral, label: 'Unreachable' },
-  unknown: { color: brand.unknown, label: 'Unknown' },
+  unknown: { color: brand.unknown, label: 'Unverified' },
 } satisfies Record<HeatStatus, { color: string; label: string }>
 
 const statuses = Object.keys(palette) as HeatStatus[]
@@ -94,7 +94,7 @@ export function HeatmapLegend({ data, loading, error, retry }: { data: HeatmapRe
       <details>
         <summary>Classification criteria <ChevronDown size={12} /></summary>
         <p>Counts show navigation points. Chartreuse marks reachable points. Dashed lavender marks a route{criteria ? ` at least ${criteria.detour_metres} m and ${criteria.detour_percent}% longer` : ' with a significant detour'} or a point that depends on one elevator or ramp.</p>
-        <p>Coral marks unreachable points and blocked or unsuitable links. Grey marks points awaiting evaluation.</p>
+        <p>Coral marks unreachable points and blocked or unsuitable links. Grey marks pending or unverified measurements.</p>
       </details>
     </div>
   )
