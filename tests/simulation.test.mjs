@@ -12,6 +12,7 @@ after(() => vite.close())
 const { advance, atNode, currentRest, handoff, restProgress, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
 const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
+const { addEvidence, advanceEvidence, evidenceChanges, exampleEvidence } = await vite.ssrLoadModule('/src/simulation/evidence.ts')
 const { changedFixtures, disruptionEffect, remainingItinerary } = await vite.ssrLoadModule('/src/simulation/resilience.ts')
 const { nextInstruction } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
 
@@ -172,4 +173,27 @@ test('an entrance closure behind the visitor leaves the verified itinerary alone
   assert.equal(disruptionEffect(motion, ['west_corridor'], assessment, 0), 'primary')
   assert.equal(disruptionEffect({ ...motion, index: 0 }, affected, assessment, 0), 'primary')
   assert.equal(remainingItinerary(motion, { main_entry: false }).walked, 6.1)
+})
+
+
+test('evidence controls retain observation history and use a deterministic simulation clock', () => {
+  const initial = exampleEvidence()
+  const forward = advanceEvidence(initial, 5)
+  const observation = { feature_id: 'east_lift', available: false, source: 'Test', observed_at: forward.as_of, valid_for_seconds: 120 }
+  const updated = addEvidence(forward, observation)
+  assert.equal(Date.parse(updated.as_of) - Date.parse(initial.as_of), 300000)
+  assert.equal(updated.observations.length, initial.observations.length + 1)
+  assert.equal(updated.monitored.filter(id => id === 'east_lift').length, 1)
+})
+
+test('evidence edits distinguish material losses and reopening from clock-only updates', () => {
+  const before = { as_of: '2026-12-18T12:00:00Z', features: { east_lift: { state: 'verified', observations: [] },
+    west_lift: { state: 'stale', observations: [] } } }
+  assert.deepEqual(evidenceChanges(before, { ...before, as_of: '2026-12-18T12:05:00Z' }),
+    { changed: [], regained: [], lost: [], revised: false })
+  const after = { ...before, features: { east_lift: { state: 'conflicting', observations: [] },
+    west_lift: { state: 'verified', observations: [] } } }
+  const result = evidenceChanges(before, after)
+  assert.deepEqual(result.lost, ['east_lift'])
+  assert.deepEqual(result.regained, ['west_lift'])
 })
