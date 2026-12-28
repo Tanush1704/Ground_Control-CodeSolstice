@@ -7,6 +7,7 @@ import { Benchmark } from './components/Benchmark'
 import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
 import { EvidenceDemo, evidenceDemoScenario } from './components/EvidenceDemo'
+import { CommunityReports } from './components/CommunityReports'
 import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
 import { ProfileComparison } from './components/ProfileComparison'
@@ -40,6 +41,17 @@ function App() {
   const analysis = useAnalysis(mode === 'analysis')
 
   useEffect(reset, [reset])
+
+  useEffect(() => {
+    const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
+    poll()
+    const timer = window.setInterval(poll, 30_000)
+    document.addEventListener('visibilitychange', poll)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
+  }, [])
 
   function loadPreset() {
     setScanner(null)
@@ -264,6 +276,7 @@ function App() {
             </Suspense>
             <InfrastructureControls />
             <EvidencePanel />
+            <CommunityReports />
             {navigation && <ResiliencePanel showBenchmark={() => showBenchmark()} />}
             <div id="profile-comparison-slot" hidden={!navigation || !compare}>
               {navigation && compare && <ProfileComparison explore={exploreProfile} />}
