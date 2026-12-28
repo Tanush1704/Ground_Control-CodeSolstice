@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { getEvidence, getFallbacks, getRecovery, getRoutes } from './api'
+import { getCommunityEvidence, getCommunityReports, getEvidence, getFallbacks, getRecovery, getRoutes } from './api'
 import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type Route, type RoutePair } from './mall'
 import { atCheckpoint, landmarks, type RecoverySelection, type Reports } from './checkpoints'
+import { communityRouteEffect, type CommunityReport } from './community'
 import { evidenceChanges, type EvidenceInput, type EvidenceSnapshot } from './evidence'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
 import { advance, atNode, currentRest, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
@@ -35,6 +36,16 @@ type Simulator = {
   changes: Changes
   evidence: EvidenceInput | null
   evidenceSnapshot: EvidenceSnapshot | null
+  activeEvidenceSnapshot: EvidenceSnapshot | null
+  communitySnapshot: EvidenceSnapshot | null
+  communityReports: CommunityReport[]
+  communityError: boolean
+  communityBusy: boolean
+  useSavedReports: boolean
+  setSavedReports: (enabled: boolean) => Promise<boolean>
+  refreshCommunity: () => Promise<void>
+  selectedCommunity: string | null
+  selectCommunity: (id: string | null) => void
   evidenceVersion: number
   evidenceBusy: boolean
   evidenceError: string | null
@@ -76,10 +87,15 @@ const demo = { ...mall.demo, profile: mall.demo.profile as Profile }
 const noReports: Reports = { links: [], turns: [], heading_unknown: false }
 const newPlan = (node: string): Request => ({ node, status: 'ready', event: null })
 
+export function evidenceParameters(state: Pick<Simulator, 'evidence' | 'useSavedReports'>) {
+  return { evidence: state.evidence ?? undefined, use_saved_reports: state.useSavedReports || undefined }
+}
+
 export const useSimulator = create<Simulator>((set, get) => {
   let controller: AbortController | undefined
   let refresh: AbortController | undefined
   let resolving: AbortController | undefined
+  let fetchingCommunity: AbortController | undefined
   const edits = loadProfileEdits()
   let pending: Request = newPlan(demo.start)
 
@@ -91,10 +107,10 @@ export const useSimulator = create<Simulator>((set, get) => {
     refresh = undefined
     const current = new AbortController()
     controller = current
-    const { mobility, end, changes, strategy, evidence, reports } = get()
+    const { mobility, end, changes, strategy, reports } = get()
     set({ loading: true, error: null, routes: null, preview: null })
     void getRoutes({ start: request.node, previous: request.previous, walked: request.walked, segment: request.segment,
-      end, profile: mobility, changes, strategy, reports, evidence: evidence ?? undefined }, current.signal).then(routes => {
+      end, profile: mobility, changes, strategy, reports, ...evidenceParameters(get()) }, current.signal).then(routes => {
       if (current.signal.aborted) return
       const prefix = routes.recovery_prefix
       const legs: MotionLeg[] = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
@@ -177,9 +193,9 @@ export const useSimulator = create<Simulator>((set, get) => {
     refresh?.abort()
     const current = new AbortController()
     refresh = current
-    const { mobility, strategy, end, evidence, reports } = get()
+    const { mobility, strategy, end, reports } = get()
     const { offset, ...itinerary } = remainingItinerary(motion, changes)
-    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility, reports, evidence: evidence ?? undefined }, current.signal).then(assessment => {
+    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility, reports, ...evidenceParameters(get()) }, current.signal).then(assessment => {
       if (current.signal.aborted) return
       const { routes } = get()
       if (routes) set({ routes: { ...routes, resilience: assessment }, assessmentOffset: offset,
@@ -191,8 +207,9 @@ export const useSimulator = create<Simulator>((set, get) => {
 
   function clearEvidence() {
     resolving?.abort()
-    set(state => ({ evidence: null, evidenceSnapshot: null, evidenceBusy: false, evidenceError: null, selectedEvidence: null,
-      evidenceVersion: state.evidenceVersion + Number(Boolean(state.evidence)) }))
+    set(state => ({ evidence: null, evidenceSnapshot: null, activeEvidenceSnapshot: null, useSavedReports: false,
+      evidenceBusy: false, evidenceError: null, selectedEvidence: null,
+      evidenceVersion: state.evidenceVersion + Number(Boolean(state.evidence) || state.useSavedReports) }))
   }
 
   async function setEvidence(input: EvidenceInput | null, event: string, restart = false) {
@@ -201,14 +218,19 @@ export const useSimulator = create<Simulator>((set, get) => {
     resolving = current
     set({ evidenceBusy: true, evidenceError: null })
     try {
-      const snapshot = input ? await getEvidence(input, current.signal) : null
+      const useSaved = get().useSavedReports
+      const [snapshot, combined] = await Promise.all([
+        input ? getEvidence(input, current.signal) : null,
+        useSaved ? input ? getEvidence(input, current.signal, true) : getCommunityEvidence(current.signal) : null,
+      ])
       if (current.signal.aborted) return false
       const old = get()
-      const changes = evidenceChanges(old.evidenceSnapshot, snapshot)
+      const effective = useSaved ? combined : snapshot
+      const changes = evidenceChanges(old.activeEvidenceSnapshot, effective)
       const alternative = old.routes?.uncertain_alternative
       const previewChanged = alternative && changes.changed.some(id => alternative.evidence?.features[id])
       set({
-        evidence: input, evidenceSnapshot: snapshot, evidenceBusy: false, preview: null,
+        evidence: input, evidenceSnapshot: snapshot, activeEvidenceSnapshot: effective, evidenceBusy: false, preview: null,
         evidenceVersion: old.evidenceVersion + Number(changes.revised || Boolean(old.evidence) !== Boolean(input)),
         ...(previewChanged && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
         selectedEvidence: old.selectedEvidence && snapshot?.features[old.selectedEvidence]
@@ -241,6 +263,76 @@ export const useSimulator = create<Simulator>((set, get) => {
     }
   }
 
+  function applyCommunity(snapshot: EvidenceSnapshot | null, enabled: boolean) {
+    const old = get()
+    const delta = evidenceChanges(old.activeEvidenceSnapshot, snapshot)
+    const action = communityRouteEffect(old.activeEvidenceSnapshot, snapshot, old.motion, old.status,
+      old.routes?.resilience, old.assessmentOffset, old.loading || old.recoveryBusy, Boolean(old.routes?.accessible))
+    const preview = old.routes?.uncertain_alternative
+    const clearPreview = preview && delta.changed.some(id => preview.evidence?.features[id])
+    set({
+      activeEvidenceSnapshot: snapshot, useSavedReports: enabled, evidenceBusy: false,
+      evidenceVersion: old.evidenceVersion + Number(delta.changed.length > 0 || old.useSavedReports !== enabled),
+      ...(clearPreview && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
+      ...(clearPreview || action !== 'none' ? { preview: null } : {}),
+    })
+    const event = 'Community evidence changed.'
+    if ((old.recoveryBusy && action !== 'none') || (old.recoveryRest && action === 'replan')) {
+      holdRecovery(event + ' Confirm a landmark again before continuing recovery.')
+    } else if (!old.recoveryHold && !old.recoveryRest && action === 'replan') {
+      replan(event, delta.changed)
+    } else if (!old.recoveryHold && !old.recoveryRest && action === 'fallbacks') {
+      reassess(old.motion, old.changes, event)
+    }
+  }
+
+  async function setSavedReports(enabled: boolean) {
+    if (get().useSavedReports === enabled) return true
+    resolving?.abort()
+    const current = new AbortController()
+    resolving = current
+    set({ evidenceBusy: true, evidenceError: null })
+    try {
+      const { evidence, evidenceSnapshot } = get()
+      const snapshot = !enabled ? evidenceSnapshot : evidence
+        ? await getEvidence(evidence, current.signal, true) : await getCommunityEvidence(current.signal)
+      if (current.signal.aborted) return false
+      applyCommunity(snapshot, enabled)
+      return true
+    } catch {
+      if (!current.signal.aborted) set({ evidenceBusy: false, evidenceError: 'Community evidence could not be loaded. Try again.' })
+      return false
+    }
+  }
+
+  async function refreshCommunity() {
+    fetchingCommunity?.abort()
+    const current = new AbortController()
+    fetchingCommunity = current
+    set({ communityBusy: true })
+    try {
+      const [{ reports }, snapshot] = await Promise.all([
+        getCommunityReports(current.signal), getCommunityEvidence(current.signal),
+      ])
+      if (current.signal.aborted) return
+      let state = get()
+      set({ communityReports: reports, communitySnapshot: snapshot, communityError: false })
+      if (state.useSavedReports && !state.evidenceBusy) {
+        const input = state.evidence
+        const revision = resolving
+        const combined = input ? await getEvidence(input, current.signal, true) : snapshot
+        state = get()
+        if (!current.signal.aborted && state.useSavedReports && !state.evidenceBusy && state.evidence === input && resolving === revision) {
+          applyCommunity(combined, true)
+        }
+      }
+    } catch {
+      if (!current.signal.aborted) set({ communityError: true })
+    } finally {
+      if (!current.signal.aborted) set({ communityBusy: false })
+    }
+  }
+
   function reset(playback: PlaybackStatus = 'ready') {
     const { start } = get()
     controller?.abort()
@@ -251,7 +343,7 @@ export const useSimulator = create<Simulator>((set, get) => {
 
   async function recover(selection: RecoverySelection): Promise<boolean> {
     const state = get()
-    const { motion, end, mobility, changes, evidence, strategy } = state
+    const { motion, end, mobility, changes, strategy } = state
     if (!landmarks[selection.node] || state.loading || state.evidenceBusy) return false
     const current = new AbortController()
     controller?.abort()
@@ -267,7 +359,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     set({ recoveryBusy: true, status: 'paused', preview: null, recoveryMessage: null })
     try {
       const result = await getRecovery({ start: selection.node, previous, walked, end, profile: mobility, changes,
-        strategy, reports, evidence: evidence ?? undefined, reason: selection.reason, affected: selection.affected,
+        strategy, reports, ...evidenceParameters(state), reason: selection.reason, affected: selection.affected,
         remaining: itinerary?.nodes, rest_stops: itinerary?.rests }, current.signal)
       if (current.signal.aborted) return false
       const { routes, outcome } = result
@@ -315,6 +407,16 @@ export const useSimulator = create<Simulator>((set, get) => {
     changes: {},
     evidence: null,
     evidenceSnapshot: null,
+    activeEvidenceSnapshot: null,
+    communitySnapshot: null,
+    communityReports: [],
+    communityBusy: false,
+    communityError: false,
+    useSavedReports: false,
+    setSavedReports,
+    refreshCommunity,
+    selectedCommunity: null,
+    selectCommunity: selectedCommunity => set({ selectedCommunity }),
     evidenceVersion: 0,
     evidenceBusy: false,
     evidenceError: null,
