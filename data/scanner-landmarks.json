@@ -1,0 +1,20 @@
+{
+  "entrance": ["main_entry"],
+  "transfer_south": ["temporary_obstacle"],
+  "transfer_north": ["temporary_obstacle"],
+  "west_ground": ["west_lift", "west_corridor"],
+  "west_upper": ["west_lift"],
+  "east_ground": ["east_lift", "east_corridor"],
+  "east_upper": ["east_lift"],
+  "fashion_hall": ["fashion_door"],
+  "market_hall": ["home_door"],
+  "cafe_hall": ["cafe_door"],
+  "washroom_hall": ["washroom_ramp", "washroom_door"],
+  "exit": ["east_exit_door"],
+  "cinema_hall": ["cinema_door"],
+  "food_hall": ["food_door"],
+  "books_hall": ["books_door"],
+  "west_bench_approach": ["west_bench"],
+  "garden_bench_approach": ["garden_bench"],
+  "east_bench_approach": ["east_bench"]
+}
