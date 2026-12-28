@@ -96,3 +96,24 @@ Store structured reports in SQLite through the standard library. The repository 
 - Added the two-session walkthrough to **Community reports**. A report saved in one session is available in another session on the same local server. Navigation opt-in stays session-local.
 - Added an eight-case evaluation using independent repository instances and temporary SQLite files. It checks duplicate identity, delayed observations, disagreements, the expiry boundary, later recovery, unchanged routes and mobility constraints. The reference run passed all eight cases with zero false clears and zero route constraint violations.
 - Verified SQLite backup and reopening while retaining expiry and deduplication behavior. Documented local retention, caller-supplied source labels and the absence of per-report deletion. The local repository adapter and the permanent final-stage requirements above remain in place.
+
+## V5 · Multi-building integration
+
+### Phase A · Building architecture and JSON import
+
+- [x] Scope compiled routing graphs and local report databases to a building. Keep V4 routes and report compatibility on Grandview Mall.
+- [x] Validate and store versioned JSON building documents, report disconnected components, and keep estimated or unknown measurements out of verified routes.
+- [x] Switch buildings and export documents through the catalog. Browser verification covered invalid import, valid import, schematic 3D, routing and return to the mall.
+
+### Phase B · Building editor
+
+- [x] Add PNG, JPEG and selected PDF page reference layers. PDF.js renders locally, and a chosen page is stored as a raster reference.
+- [x] Calibrate plans with two manually selected points and a known distance. Place and move landmarks on the plan or by coordinates, configure connections and measurement provenance, and save a revisioned document.
+- [x] Verify plan imports, calibration, generated routes, edit revision checks and narrow-screen controls. A reference scale does not turn dimensions into surveyed facts.
+
+### Phase C · Integrated demonstrations and verification
+
+- [x] Add original synthetic Northbridge Learning Centre and its reference plans. Add **From floor plan to accessible journey** to import a draft and compare routes after a measurement review.
+- [x] Integrate building evidence, checkpoint recovery, scanner and saved reports, profile comparison, endurance, fallback routing, heatmaps and infrastructure metrics. Keep Grandview Mall and its fixed benchmarks available.
+- [x] Document the dataset format, provenance, local storage and limits of the schematic renderer. Verify a local checkpoint.
+- [ ] Optional OpenCV-assisted extraction is deferred. No image-based measurement inference is implemented. The permanent final-stage account, onboarding, profile privacy, everyday User Mode and public Judge/Demo Mode requirements remain above.
