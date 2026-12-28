@@ -4,11 +4,11 @@ import { Group, InstancedMesh, MathUtils, Object3D, Shape as ThreeShape } from '
 import { palette } from '../palette'
 import { FloorFinish, MallSigns, Sign } from './MallFinishes'
 import { liftDoorOffset, makeFloor, type Shape } from '../simulation/geometry'
-import { defaultFeatures, floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
+import { defaultFeatures, isMall, floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
 import { motionFloor, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
-const floorGeometry = [makeFloor(0), makeFloor(1)].map(shapes => {
+const floorGeometry = (isMall ? [makeFloor(0), makeFloor(1)] : []).map(shapes => {
   const batches: Record<string, Shape[]> = {}
   const stone = shapes.filter(shape => shape.finish === 'stone')
   for (const shape of shapes) {
