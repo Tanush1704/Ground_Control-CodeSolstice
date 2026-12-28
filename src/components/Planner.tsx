@@ -3,6 +3,7 @@ import {
   Play, RotateCcw, Route as RouteIcon, ShieldCheck, Timer,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
+import { EvidenceBadge } from './EvidencePanel'
 import { MobilitySettings } from './MobilitySettings'
 import { duration, featureById, nodes } from '../simulation/mall'
 import { currentRest } from '../simulation/motion'
@@ -12,7 +13,7 @@ import { useSimulator } from '../simulation/store'
 const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
-export function Planner({ compare, toggleCompare, loadEndurance, loadResilience }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void }) {
+export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void }) {
   const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, strategy, setStrategy, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, routes: state.routes, status: state.status,
     speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance, approachSeconds: state.approachSeconds,
@@ -20,6 +21,9 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience 
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
     playable: state.status !== 'blocked' && Boolean(state.motion.legs[state.motion.index]),
   })))
+  const evidenceSnapshot = useSimulator(state => state.evidenceSnapshot)
+  const findings = routes?.exclusions?.filter(item =>
+    !item.evidence_state || item.feature_id && evidenceSnapshot?.features[item.feature_id]?.state === item.evidence_state)
   const buttonText = status === 'running' ? 'Pause' : status === 'paused' ? 'Resume' : status === 'arrived' ? 'Arrived' : 'Start simulation'
   const routeBlocked = routes && !routes.accessible
   const distanceGap = routes?.conventional && routes.accessible
@@ -63,6 +67,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience 
         </button>
         <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>
         <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>
+        <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
@@ -79,6 +84,11 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience 
           <div><b>Accessible</b><span>{routeBlocked ? '' : 'Verified path'}</span></div>
           <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
+        {routes?.accessible?.evidence?.status === 'verified' && <div className="planner-evidence"><EvidenceBadge state="verified" /> Monitored infrastructure</div>}
+        {routes?.uncertain_alternative && <div className="route-choice uncertain-choice">
+          <span className="route-swatch" /><div><b>Uncertain alternative</b><span>Preview only</span></div>
+          <strong>{metres(routes.uncertain_alternative.distance)}</strong>
+        </div>}
         {routes?.accessible?.duration_seconds !== undefined && <div className="journey-estimate">
           <span><Timer size={14} /><b>{duration(routes.accessible.duration_seconds + approachSeconds)}</b> estimated</span>
           {!!routes.accessible.rests?.length && <span><Armchair size={14} />{routes.accessible.rests.length} {routes.accessible.rests.length === 1 ? 'rest' : 'rests'}</span>}
@@ -91,10 +101,10 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience 
           <span>{error || (loading ? 'Calculating routes…' : notice || routes?.explanation || 'Choose an origin and destination.')}</span>
           {error && <button onClick={retry}>Retry <ArrowRight size={12} /></button>}
         </div>
-        {!!routes?.exclusions?.length && <details className="mobility-disclosure route-findings">
+        {!!findings?.length && <details className="mobility-disclosure route-findings">
           <summary><CircleAlert size={14} /> Excluded infrastructure <ChevronDown size={14} /></summary>
-          <ul className="decisions-list">{routes.exclusions.map(item =>
-            <li key={item.name + item.code + item.detail}><b>{item.name}</b> {item.detail}</li>)}</ul>
+          <ul className="decisions-list">{findings.map(item =>
+            <li key={item.name + item.code + item.detail}><b>{item.name}</b> {item.evidence_state && <EvidenceBadge state={item.evidence_state} />} {item.detail}</li>)}</ul>
         </details>}
       </section>
       <section className="planner-playback">
