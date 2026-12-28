@@ -1,22 +1,17 @@
 """Routing and infrastructure analysis over the shared synthetic floor plan."""
 
 from dataclasses import dataclass
-import json
-import math
-from pathlib import Path
 from statistics import mean
 from typing import Literal
 
 import networkx as nx
 
+from .accessibility import Mobility
+from .mall_graph import DEFAULTS, DESTINATIONS, FEATURES, GRAPH, NODES, encode_route, straight_line
+from .personalized import PersonalRouter
+
 Profile = Literal["pedestrian", "wheelchair", "elderly"]
-
-MALL = json.loads((Path(__file__).resolve().parents[1] / "data" / "mall.json").read_text())
-NODES = {node["id"]: node for node in MALL["nodes"]}
-FEATURES = {feature["id"]: feature for feature in MALL["features"]}
-DEFAULTS = {id_: feature["available"] for id_, feature in FEATURES.items()}
-DESTINATIONS = [node["id"] for node in NODES.values() if node.get("destination")]
-
+RoutingProfile = Profile | Mobility
 
 @dataclass(frozen=True)
 class Constraints:
@@ -31,26 +26,6 @@ CONSTRAINTS = {
     "wheelchair": Constraints(1.2, 0.083, False, frozenset({"loose_gravel", "deep_carpet"})),
     "elderly": Constraints(1.0, 0.083, False, frozenset({"loose_gravel"})),
 }
-
-
-def position(id_: str) -> tuple[float, float, float]:
-    node = NODES[id_]
-    return node["x"], node["floor"] * MALL["floorHeight"], node["z"]
-
-
-def straight_line(start: str, end: str) -> float:
-    return math.dist(position(start), position(end))
-
-
-GRAPH = nx.Graph()
-GRAPH.add_nodes_from(NODES)
-for entry in MALL["edges"]:
-    edge = MALL["edgeDefaults"] | entry
-    start, end = edge.pop("from"), edge.pop("to")
-    edge.setdefault("distance", straight_line(start, end))
-    if edge["distance"] < straight_line(start, end):
-        raise ValueError(f"Edge {start}–{end} is shorter than its straight-line distance")
-    GRAPH.add_edge(start, end, **edge)
 
 
 def rejection(edge: dict, profile: Profile | None, changes: dict[str, bool]) -> str | None:
@@ -87,15 +62,21 @@ def route(start: str, end: str, profile: Profile | None, changes: dict[str, bool
         )
     except nx.NetworkXNoPath:
         return None
-    legs = [
-        {"from": a, "to": b, **{key: graph[a][b].get(key) for key in ("distance", "feature", "elevator", "stairs")}}
-        for a, b in zip(path, path[1:])
-    ]
-    return {"nodes": path, "legs": legs, "distance": round(sum(leg["distance"] for leg in legs), 3)}
+    return encode_route(path)
 
 
-def route_pair(start: str, end: str, profile: Profile, changes: dict[str, bool]) -> dict:
+def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str, bool], previous: str | None = None) -> dict:
     conventional = route(start, end, None, changes)
+    if isinstance(profile, Mobility):
+        planner = PersonalRouter(profile, changes)
+        accessible = planner.choose(start, end, previous)
+        reasons = planner.decisions_on(conventional["nodes"], previous) if conventional else []
+        reasons += planner.exclusions(start, previous)
+        return {
+            "conventional": conventional, "accessible": accessible,
+            "explanation": planner.explanation(accessible, conventional, start, previous),
+            "exclusions": [item.payload() for item in dict.fromkeys(reasons)],
+        }
     accessible = route(start, end, profile, changes)
     skipped = {
         rejection(GRAPH[leg["from"]][leg["to"]], profile, changes)
@@ -117,12 +98,13 @@ def route_pair(start: str, end: str, profile: Profile, changes: dict[str, bool])
     return {"conventional": conventional, "accessible": accessible, "explanation": explanation}
 
 
-def distances(start: str, profile: Profile | None, changes: dict[str, bool]) -> dict[str, float]:
-    reached = nx.single_source_dijkstra_path_length(filtered_graph(profile, changes), start, weight="distance")
+def distances(start: str, profile: RoutingProfile | None, changes: dict[str, bool]) -> dict[str, float]:
+    reached = (PersonalRouter(profile, changes).reachable_distances(start) if isinstance(profile, Mobility)
+               else nx.single_source_dijkstra_path_length(filtered_graph(profile, changes), start, weight="distance"))
     return {target: reached[target] for target in DESTINATIONS if target in reached and target != start}
 
 
-def feature_impacts(start: str, profile: Profile, changes: dict[str, bool], current: dict[str, float]) -> list[dict]:
+def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float]) -> list[dict]:
     impacts = []
     for id_, feature in FEATURES.items():
         available = changes.get(id_, DEFAULTS[id_])
@@ -142,7 +124,7 @@ def feature_impacts(start: str, profile: Profile, changes: dict[str, bool], curr
     return impacts
 
 
-def metrics(start: str, profile: Profile, changes: dict[str, bool], current: dict[str, float]) -> dict:
+def metrics(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float]) -> dict:
     conventional = distances(start, None, changes)
     targets = [target for target in DESTINATIONS if target != start]
     inaccessible = [target for target in targets if target not in current]
@@ -160,7 +142,7 @@ def metrics(start: str, profile: Profile, changes: dict[str, bool], current: dic
     }
 
 
-def analysis(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
+def analysis(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> dict:
     before = distances(start, profile, {})
     after = distances(start, profile, changes)
     baseline = metrics(start, profile, {}, before)
@@ -188,20 +170,33 @@ HEATMAP_DETOUR_METRES = 5
 HEATMAP_DETOUR_PERCENT = 25
 
 
-def heatmap(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
-    accessible = filtered_graph(profile, changes)
-    reached = nx.single_source_dijkstra_path_length(accessible, start, weight="distance")
+def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> dict:
+    if isinstance(profile, Mobility):
+        planner = PersonalRouter(profile, changes)
+        reached = planner.reachable_distances(start)
+        possible = {key[1] for key in planner.search(start, unknown=True)[0]}
+        reachable_links = planner.links_from(start)
+        possible_links = planner.links_from(start, unknown=True)
+        def reached_if(toggled: dict[str, bool]) -> set[str]:
+            return set(PersonalRouter(profile, toggled).reachable_distances(start))
+    else:
+        accessible = filtered_graph(profile, changes)
+        reached = nx.single_source_dijkstra_path_length(accessible, start, weight="distance")
+        possible = set(reached)
+        reachable_links = {frozenset((a, b)) for a, b in accessible.edges if a in reached}
+        possible_links = reachable_links
+        def reached_if(toggled: dict[str, bool]) -> set[str]:
+            return nx.node_connected_component(filtered_graph(profile, toggled), start)
     conventional = nx.single_source_dijkstra_path_length(filtered_graph(None, changes), start, weight="distance")
     dependent = set()
     for id_, feature in FEATURES.items():
         if feature["type"] in {"elevator", "ramp", "proposed"} and changes.get(id_, DEFAULTS[id_]):
-            alternate = filtered_graph(profile, changes | {id_: False})
-            dependent.update(reached.keys() - set(nx.node_connected_component(alternate, start)))
+            dependent.update(reached.keys() - reached_if(changes | {id_: False}))
 
     categories = {}
     for node in NODES:
         if node not in reached:
-            categories[node] = "unreachable"
+            categories[node] = "unknown" if node in possible else "unreachable"
         else:
             shortest = conventional[node]
             gap = reached[node] - shortest
@@ -210,8 +205,9 @@ def heatmap(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
 
     links = []
     for a, b in GRAPH.edges:
-        if not accessible.has_edge(a, b) or a not in reached or b not in reached:
-            status = "unreachable"
+        link = frozenset((a, b))
+        if link not in reachable_links:
+            status = "unknown" if link in possible_links else "unreachable"
         elif "limited" in (categories[a], categories[b]):
             status = "limited"
         else:
