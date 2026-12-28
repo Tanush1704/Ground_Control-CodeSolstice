@@ -4,7 +4,7 @@ GroundControl is an interactive indoor accessibility digital twin. The MVP model
 
 ## V3 local review
 
-V3 Phase 1 updates the visual identity and procedural mall. The routing graph, algorithms, visitor scenarios, and infrastructure metrics are inherited from V2.
+V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. The local `v3.1.0` tag preserves Phase 1.
 
 Install the project dependencies as described below. Use a terminal for the API.
 
@@ -19,7 +19,15 @@ From a second terminal, start the frontend on its own port.
 GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8001 npm run dev -- --port 5174 --strictPort
 ```
 
-Open [GroundControl V3](http://127.0.0.1:5174/). Choose **First person** in the camera control to see the shop signs, floor finish and elevator cabin at visitor height. The glazing, signage and lift door motion are procedural visuals. Elevator physics and accessibility measurements still use the synthetic graph.
+Open [GroundControl V3](http://127.0.0.1:5174/). Choose **First person** in the camera control to see the shop signs, floor finish and elevator cabin at visitor height. The glazing, signage and lift door motion are procedural visuals. Elevators, thresholds, and ramps use the same synthetic dimensions as the routing engine.
+
+## Personalized mobility comparison
+
+1. Load the demo to set **Main entrance → Cinema**, then select **Compare profiles**. The default manual wheelchair fits the west elevator. The default powered wheelchair needs the wider east elevator landing and door.
+2. Expand **Customize profile**. Change equipment length to **1.42 m** or required turning space to **1.70 m** to test a switch from the west elevator to the east. Set maximum ramp slope to **5%** to test washroom reachability.
+3. Select **Show route**, **Play route**, or **Show heatmap** on either result to inspect it in the mall. Expand **Excluded infrastructure** to review the engine's decisions. Add the **Lounge ramp** to compare its impact for both profiles. Open **Infrastructure Analysis** for the selected profile's detailed detours, link dependencies, and changes in reachability.
+
+The six presets cover manual wheelchair, powered wheelchair, mobility scooter, older adult, crutches, and pedestrian. Set dimensions in metres and slope in percent. Physical requirements determine which paths are eligible. Preferences add a ranking cost to verified paths. The browser stores edited presets on the current device. It sends only the active functional settings and scenario to the local calculation API, which does not persist them. **Load demo** uses the original manual wheelchair settings for the walkthrough and preserves saved edits.
 
 ## Get the code
 
@@ -75,8 +83,8 @@ Open the app and select **Experience the Difference**. Use the action button to 
 
 ## Manual controls
 
-1. Select **Load demo**. The wheelchair visitor starts at the main entrance with the cinema on the first floor as the destination. The dashed blue route takes the stairs and the green route takes the west elevator.
-2. Select **Start simulation**. Click **West elevator** in Infrastructure controls to disable it while the visitor is moving. The model marks the outage in red and the route switches to the east elevator from the visitor’s next safe waypoint. Pause or reduce playback speed to inspect the change.
+1. Select **Load demo**. The wheelchair visitor starts at the main entrance with the cinema on the first floor as the destination. The dashed lavender route takes the stairs and the Chartreuse route takes the west elevator.
+2. Select **Start simulation**. Click **West elevator** in Infrastructure controls to disable it while the visitor is moving. The model marks the outage in Detour Coral and the route switches to the east elevator from the visitor’s next safe waypoint. Pause or reduce playback speed to inspect the change.
 3. Open **Infrastructure Analysis**. The west elevator row reports how many destinations need a detour and the average increase in travel distance. Disable the east elevator as well to see the first-floor destinations become unreachable from the main entrance for a wheelchair user.
 4. Restore an elevator and compare the live metrics to baseline. Select **Lounge ramp** under **Test an improvement** to add the proposed ramp and make the quiet lounge reachable. Use **More controls** to test corridor closures, the existing washroom ramp, and an atrium obstacle. In Analysis, select **Reset infrastructure** to restore the original configuration and repeat an experiment.
 
@@ -88,10 +96,10 @@ The **Heatmap** and **Routes** controls work independently. Heatmap calculations
 
 | Colour | Criteria |
 | --- | --- |
-| Green | Reachable through the accessible graph |
-| Amber | Reachable with an accessible route at least 5 m and 25% longer than the open conventional route, or reachable only while an individual elevator or ramp is available |
-| Red | Unreachable node or a link that is closed, unsuitable for the profile, or disconnected |
-| Grey | Waiting for a result or unavailable evaluation |
+| Chartreuse | Reachable through verified connections |
+| Lavender | Reachable with a verified route at least 5 m and 25% longer than the open conventional route, or reachable only while an individual elevator or ramp is available |
+| Detour Coral | Unreachable node or a link that is closed, unsuitable for the profile, or disconnected |
+| Grey | Pending evaluation or a link or point with insufficient measurements |
 
 The comparison shows original and current reachability, the change in percentage points and relative percent, newly accessible destinations, and bottlenecks. Average trip distances use the reachable destinations in each scenario. The comparison also reports the distance change for the destinations reachable in both scenarios, so changes in the destination set do not mask detours.
 
@@ -99,22 +107,25 @@ The comparison shows original and current reachability, the change in percentage
 
 | Location | Responsibility |
 | --- | --- |
-| `data/mall.json` | Shared source for floors, rooms, route nodes, edge attributes, infrastructure features, and the preset demo |
+| `data/mall.json` | Shared source for floors, rooms, route nodes, synthetic measurements, infrastructure features, and the preset demo |
+| `data/mobility-presets.json` | Shared functional defaults and visitor presentation settings |
+| `server/personalized.py` | Directional maneuver checks, verified path ranking, and structured routing decisions |
 | `server/routing.py` | NetworkX graph, Dijkstra and A* routes, dependency tests, heatmap classification, and before-and-after analysis |
-| `server/main.py` | FastAPI route, analysis, heatmap, and health endpoints |
+| `server/main.py` | FastAPI route, analysis, heatmap, profile comparison, and health endpoints |
 | `src/simulation/` | Scenario requests, shared coordinates, procedural geometry, Zustand state, motion, and visitor guidance |
 | `src/components/` | React and Tailwind controls, three camera modes, projected labels, route and heatmap layers, and analysis views |
 | `server/test_routing.py` | Routing, infrastructure failures, profile constraints, heatmap, and metric regression tests |
+| `server/test_personalized.py` | Measurement checks, direction-dependent turns, unknown measurements, preferences, and elevator outage regressions |
 | `tests/simulation.test.mjs` | Motion, closure egress, room-wall clearance, camera height, floor changes, and turn guidance |
 
-Dijkstra traverses open edges by distance. For accessibility routing, A* uses straight-line distance as an admissible heuristic. It removes unsuitable edges based on the visitor’s stair policy, minimum width, maximum gradient, surface, and restrictions. Closure and obstacle rules apply to both routes. Both algorithms use metres and the same graph. The all-floors overview separates the levels for visibility. Visitor cameras use the physical floor heights of the model and the same edge-by-edge position as the avatar.
+The conventional path uses Dijkstra on open edges by distance. The personalized path uses Dijkstra on states that retain the incoming connection. It checks available clearance for maneuvers above 30°, using the larger of the required turning space and the equipment diagonal. Missing measurements stop verified traversal and can appear as unverified on the heatmap. Legacy V2 API requests using the original profile IDs retain their A* rules. All calculations use the same mall graph. The all-floors overview separates the levels for visibility. Visitor cameras use the physical floor heights of the model and the same edge-by-edge position as the avatar.
 
 A scenario stays in the client, and API requests carry the active feature state. During a change, motion pauses while the next plan is calculated. A moving visitor on an unaffected edge completes the current leg before taking the new route. When the visitor is already paused and loses the route, they hold position unless the current segment needs to be cleared. A visitor already inside an affected edge clears to the same side of a simulated barrier or the nearest elevator landing. Motion rejects any new entry onto a closed edge. Elevator cabin and landing nodes follow the same coordinates as their 3D geometry. Reset returns the visitor to the selected origin, and Load demo also restores the default infrastructure.
 
-Analysis compares the current scenario with the original mall for the same origin and visitor profile. Reachability counts marked destinations and excludes the starting point. Average accessible travel distance uses reachable destinations. Additional distance compares paired routes to destinations reachable in both modes. A managed link is critical when disabling it makes a currently reachable destination inaccessible. The dependency list also reports detours, so an outage can have a measured impact when a backup remains available.
+Analysis compares the current scenario with the original mall for the same origin and visitor profile. Reachability counts marked destinations and excludes the starting point. Average accessible travel distance uses the shortest verified physical route to each reachable destination so infrastructure analysis is comparable with or without routing preferences. Additional distance compares paired routes to destinations reachable in both modes. A managed link is critical when disabling it makes a currently reachable destination inaccessible. The dependency list also reports detours, so an outage can have a measured impact when a backup remains available.
 
 ## Simulation assumptions
 
-The mall, travel distances, profile thresholds, and outage behavior are synthetic. Profile constraints represent preset modeling assumptions and do not certify actual accessibility. Elevator boarding, cabin movement, and clearing to a landing are simplified. The model omits waiting times, capacity limits, door timings, and emergency procedures. Playback speeds are tuned for demonstrations. Temporary barriers occupy a segment midpoint for egress, and route planning treats the entire segment as closed. Navigation relies on the supplied graph and procedural room-wall clearance. Visitor cameras follow that graph automatically.
+All measurements are synthetic. Room openings and elevator jambs, cabins and landings use shared rendering dimensions. Ramp slope uses rise above the entry lip divided by horizontal run. Open concourses and junctions use conservatively modeled clear widths and turning areas. The atrium shortcut has an intentionally unmeasured threshold. Clearance checks approximate equipment as a rectangle and turns as planar heading changes. Elevator egress uses the same sill, with space checked for straight entry and exit. The simulation does not calculate a continuous swept path, door forces, or real-world accessibility certification. Elevator boarding, cabin movement, and clearing to a landing are simplified. The model omits waiting times, capacity limits, door timings, and emergency procedures. Playback speeds are tuned for demonstrations. Temporary barriers occupy a segment midpoint for egress, and route planning treats the entire segment as closed. Navigation relies on the supplied graph and procedural room-wall clearance. Visitor cameras follow that graph automatically.
 
 The original six [implementation phases](IMPLEMENTATION_PLAN.md) and the five V2 priorities are implemented. The scene uses instancing for geometry and heatmap overlays, a capped pixel ratio, and on-demand rendering while idle. The production build loads the 3D viewport separately from the app shell. Verify with `npm test` and `npm run build`. The browser checks covered the walkthrough, camera and elevator playback, failures and recovery, independent heatmap controls, comparison and reset, and responsive sizing.
