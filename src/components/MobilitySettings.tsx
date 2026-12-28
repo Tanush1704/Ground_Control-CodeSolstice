@@ -2,14 +2,15 @@ import { Accessibility, ChevronDown, Footprints, PersonStanding, RotateCcw, Slid
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { mall, type Profile } from '../simulation/mall'
-import { limits, profiles, type HardConstraints, type Preferences, type Surface } from '../simulation/mobility'
+import { enduranceLimits, limits, profiles, type Endurance, type HardConstraints, type Preferences, type Surface } from '../simulation/mobility'
 import { useSimulator } from '../simulation/store'
 
 const icons: Record<Profile, LucideIcon> = {
   wheelchair: Accessibility, powered: Zap, scooter: Accessibility, elderly: PersonStanding, crutches: PersonStanding, pedestrian: Footprints,
 }
-type NumericField = keyof typeof limits
-const measurements: { field: NumericField; label: string; unit: string }[] = [
+const numericLimits = { ...limits, ...enduranceLimits }
+type NumericField = keyof typeof numericLimits
+const measurements: { field: keyof typeof limits; label: string; unit: string }[] = [
   { field: 'width', label: 'Equipment width', unit: 'm' },
   { field: 'length', label: 'Equipment length', unit: 'm' },
   { field: 'passage', label: 'Minimum passage clearance', unit: 'm' },
@@ -22,13 +23,14 @@ const preferences: { field: keyof Preferences; label: string }[] = [
   { field: 'avoid_manual_doors', label: 'Prefer automatic or open doors' },
   { field: 'avoid_turns', label: 'Prefer fewer turns' },
   { field: 'avoid_elevators', label: 'Prefer fewer elevator trips' },
+  { field: 'prefer_seating', label: 'Prefer routes with seating' },
 ]
 
 function Measurement({ field, label, unit, value, change }: {
   field: NumericField; label: string; unit: string; value: number; change: (value: number) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const { min, max, increment } = limits[field]
+  const { min, max, increment } = numericLimits[field]
   return <label className="mobility-field">
     <span>{label} <small>({unit})</small></span>
     <input type="number" value={draft ?? value} min={min} max={max} step={increment}
@@ -36,7 +38,7 @@ function Measurement({ field, label, unit, value, change }: {
       onChange={event => {
         setDraft(event.target.value)
         const number = event.target.valueAsNumber
-        if (number >= min && number <= max) change(number)
+        if (number >= min && number <= max && (field !== 'rest_seconds' || Number.isInteger(number))) change(number)
       }}
       onBlur={() => setDraft(null)} />
   </label>
@@ -48,7 +50,10 @@ export function MobilitySettings() {
     select: state.select, update: state.updateProfile, restore: state.restoreProfile,
   })))
   const ActiveIcon = icons[profile]
-  const hard = mobility.hard
+  const { hard, endurance } = mobility
+  function setEndurance(fields: Partial<Endurance>) {
+    update({ ...mobility, endurance: { ...endurance, ...fields } })
+  }
   function setHard(updateTo: Partial<HardConstraints>) {
     update({ ...mobility, hard: { ...hard, ...updateTo } })
   }
@@ -85,6 +90,31 @@ export function MobilitySettings() {
           {(Object.entries(mall.accessibility.surfaces) as [Surface, string][]).map(([id, label]) =>
             <label className="mobility-check" key={id}><input type="checkbox" checked={hard.surfaces.includes(id)} onChange={() => surfaceChange(id)} />{label}</label>)}
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>Walking and rest</legend>
+        <label className="mobility-check">
+          <input type="checkbox" checked={endurance.max_distance !== null}
+            onChange={event => setEndurance({ max_distance: event.target.checked ? 25 : null })} />
+          Limit continuous walking distance
+        </label>
+        <div className="mobility-grid">
+          {endurance.max_distance !== null &&
+            <Measurement key={profile + 'limit'} field="max_distance" label="Maximum continuous walking distance" unit="m"
+              value={endurance.max_distance} change={value => setEndurance({ max_distance: value })} />}
+          <Measurement key={profile + 'walking-speed'} field="speed" label="Walking speed" unit="m/s"
+            value={endurance.speed} change={value => setEndurance({ speed: value })} />
+          <Measurement key={profile + 'rest-duration'} field="rest_seconds" label="Estimated rest duration" unit="s"
+            value={endurance.rest_seconds} change={value => setEndurance({ rest_seconds: value })} />
+        </div>
+        <label className="mobility-field"><span>Resting requirements</span>
+          <select aria-label="Resting requirements" value={endurance.rest_requirement} onChange={event =>
+            setEndurance({ rest_requirement: event.target.value as Endurance['rest_requirement'] })}>
+            <option value="any_seat">Any seat</option>
+            <option value="back_and_arms">Backrest and armrests</option>
+            <option value="aid_space">Clear space for a mobility aid</option>
+          </select>
+        </label>
       </fieldset>
       <fieldset>
         <legend>Routing preferences</legend>
