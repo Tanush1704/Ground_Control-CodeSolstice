@@ -2,6 +2,27 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V4.1 accessibility scanner
+
+Run the V4 local setup below, then open **Accessibility scanner** in the route planner. Start the camera explicitly, upload a JPEG, PNG or WebP up to 20 MB, or choose a labelled sample. The camera works on localhost and secure origins that allow camera access. A denied or unavailable camera leaves upload and sample scanning available.
+
+1. Capture a still. The scanner displays editable English OCR text and possible object labels. A scene that lacks a clear, current disruption notice asks for clarification.
+2. Confirm the landmark, affected infrastructure, and present disruption. Choose a validity of 5, 15, or 30 simulated minutes. Machine output alone creates no evidence. Photos, frames, and extracted or corrected text stay in memory in the browser. Only the confirmed fixture, report type, source, time and validity reach the local simulation API.
+3. **See it. Report it. Reroute.** demonstrates the West elevator closure and a route via the East elevator, supported by a separate simulated inspection. Scan the ambiguous maintenance scene, then discard it to keep the journey and evidence intact.
+
+Tesseract.js 7.0.0 uses the English best-int trained data and a Web Worker. The notice matcher covers *out of service*, *elevator closed*, *under maintenance*, *entrance closed*, and *temporary obstruction*. EfficientDet-Lite0 int8 runs through MediaPipe Tasks Vision 0.10.17 on the browser CPU. The same MediaPipe version was already a transitive dependency of the 3D app. Its COCO labels include chairs, benches, couches, suitcases, backpacks and potted plants. Generic cardboard boxes are outside those labels. A detected object cannot establish obstruction, clearance, doorway width, ramp slope or wheelchair fit. The model files load from the app only when a scan runs, and the scanner uses no paid services or third-party recognition endpoint. [Model and sample provenance](public/scanner/SOURCES.md)
+
+### Scanner evaluation
+
+Open **Sample evaluation** and select **Run sample evaluation** to rerun eight fixed samples with the same models and settings. The clear, blurred and dark images use one source photo. They test degradation on that photo rather than generalisation across unrelated signs. The set includes an entrance closure, irrelevant wayfinding, a chair in a passage, a maintenance alcove with a chair, and a scheduled closure. A visible object label counts once per image. The evaluation scores missed and extra labels. It lists a failed model separately from a negative result.
+
+| Measure | Matched | False positives | Misses |
+| --- | ---: | ---: | ---: |
+| Current notice phrase | 3 of 4 | 0 | 1 |
+| Annotated object label | 4 of 4 | 0 | 0 |
+
+Chrome identified the clear and low-light elevator notices and the entrance notice. It missed the 9 px blurred version. Both chair scenes returned chair and potted plant, which illustrates why the visitor has to decide whether there is a current obstruction. On the local reference run, warm total scan time ranged from 389 to 662 ms, and the first scan took 1,098 ms including model initialization. The first scan loads about 21 MB of uncompressed model and runtime assets from the local app. Timing depends on the device and cache. This small synthetic set does not establish field accuracy.
+
 ## V4 checkpoint navigation and recovery
 
 V4 is local on `development/v4`, based on `v3.5.0` (`d105fa4`). Install dependencies in the V4 worktree using [Run locally](#run-locally). Start the API and frontend in separate terminals to leave other versions running.
