@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import { getFallbacks, getRoutes } from './api'
+import { getEvidence, getFallbacks, getRoutes } from './api'
 import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type Route, type RoutePair } from './mall'
+import { evidenceChanges, type EvidenceInput, type EvidenceSnapshot } from './evidence'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
 import { advance, atNode, currentRest, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
 
@@ -22,6 +23,14 @@ type Simulator = {
   demoProfile: boolean
   enduranceDemoProfile: Mobility | null
   changes: Changes
+  evidence: EvidenceInput | null
+  evidenceSnapshot: EvidenceSnapshot | null
+  evidenceVersion: number
+  evidenceBusy: boolean
+  evidenceError: string | null
+  selectedEvidence: string | null
+  selectEvidence: (id: string) => void
+  setEvidence: (input: EvidenceInput | null, message: string, restart?: boolean) => Promise<boolean>
   routes: RoutePair | null
   loading: boolean
   error: string | null
@@ -59,6 +68,7 @@ const newPlan = (node: string): Request => ({ node, status: 'ready', event: null
 export const useSimulator = create<Simulator>((set, get) => {
   let controller: AbortController | undefined
   let refresh: AbortController | undefined
+  let resolving: AbortController | undefined
   const edits = loadProfileEdits()
   let pending: Request = newPlan(demo.start)
 
@@ -69,10 +79,10 @@ export const useSimulator = create<Simulator>((set, get) => {
     refresh = undefined
     const current = new AbortController()
     controller = current
-    const { mobility, end, changes, strategy } = get()
+    const { mobility, end, changes, strategy, evidence } = get()
     set({ loading: true, error: null, routes: null, preview: null })
     void getRoutes({ start: request.node, previous: request.previous, walked: request.walked, segment: request.segment,
-      end, profile: mobility, changes, strategy }, current.signal).then(routes => {
+      end, profile: mobility, changes, strategy, evidence: evidence ?? undefined }, current.signal).then(routes => {
       if (current.signal.aborted) return
       const prefix = routes.recovery_prefix
       const legs: MotionLeg[] = (routes.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
@@ -125,6 +135,11 @@ export const useSimulator = create<Simulator>((set, get) => {
         return
       }
     }
+    replan(event, changed)
+  }
+
+  function replan(event: string, changed: string[]) {
+    const { motion, status, routes, mobility } = get()
     const incident = routes?.accessible && changed.length ? {
       features: changed, original: routes.accessible, distance: remainingDistance(motion),
     } : undefined
@@ -136,9 +151,9 @@ export const useSimulator = create<Simulator>((set, get) => {
     refresh?.abort()
     const current = new AbortController()
     refresh = current
-    const { mobility, strategy, end } = get()
+    const { mobility, strategy, end, evidence } = get()
     const { offset, ...itinerary } = remainingItinerary(motion, changes)
-    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility }, current.signal).then(assessment => {
+    void getFallbacks({ ...itinerary, end, strategy, changes, profile: mobility, evidence: evidence ?? undefined }, current.signal).then(assessment => {
       if (current.signal.aborted) return
       const { routes } = get()
       if (routes) set({ routes: { ...routes, resilience: assessment }, assessmentOffset: offset,
@@ -146,6 +161,54 @@ export const useSimulator = create<Simulator>((set, get) => {
     }).catch(() => {
       if (!current.signal.aborted) set({ notice: event + ' Fallback report unavailable. The remaining route is unchanged.' })
     }).finally(() => { if (refresh === current) refresh = undefined })
+  }
+
+  function clearEvidence() {
+    resolving?.abort()
+    set(state => ({ evidence: null, evidenceSnapshot: null, evidenceBusy: false, evidenceError: null, selectedEvidence: null,
+      evidenceVersion: state.evidenceVersion + Number(Boolean(state.evidence)) }))
+  }
+
+  async function setEvidence(input: EvidenceInput | null, event: string, restart = false) {
+    resolving?.abort()
+    const current = new AbortController()
+    resolving = current
+    set({ evidenceBusy: true, evidenceError: null })
+    try {
+      const snapshot = input ? await getEvidence(input, current.signal) : null
+      if (current.signal.aborted) return false
+      const old = get()
+      const changes = evidenceChanges(old.evidenceSnapshot, snapshot)
+      const alternative = old.routes?.uncertain_alternative
+      const previewChanged = alternative && changes.changed.some(id => alternative.evidence?.features[id])
+      set({
+        evidence: input, evidenceSnapshot: snapshot, evidenceBusy: false, preview: null,
+        evidenceVersion: old.evidenceVersion + Number(changes.revised || Boolean(old.evidence) !== Boolean(input)),
+        ...(previewChanged && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
+        selectedEvidence: old.selectedEvidence && snapshot?.features[old.selectedEvidence]
+          ? old.selectedEvidence : input?.monitored[0] ?? null,
+      })
+      if (restart) {
+        reset()
+      } else if (changes.changed.length) {
+        const effect = disruptionEffect(old.motion, changes.changed, old.routes?.resilience, old.assessmentOffset)
+        const lossAhead = disruptionEffect(old.motion, changes.lost, old.routes?.resilience, old.assessmentOffset) === 'primary'
+        const atStart = old.status === 'ready' && old.motion.node === old.start && !old.motion.previous
+        const regainedOption = changes.regained.some(id =>
+          old.routes?.exclusions?.some(item => item.feature_id === id) || old.routes?.uncertain_alternative?.evidence?.features[id])
+        if (old.status === 'arrived') return true
+        if (old.loading || !old.routes?.accessible || lossAhead || atStart && (effect !== 'none' || regainedOption)) {
+          replan(event, changes.changed)
+        } else {
+          set({ notice: event + ' The remaining route is unchanged.' })
+          if (effect !== 'none' || regainedOption || refresh) reassess(old.motion, old.changes, event)
+        }
+      }
+      return true
+    } catch {
+      if (!current.signal.aborted) set({ evidenceBusy: false, evidenceError: 'The simulated evidence could not be evaluated. Try again.' })
+      return false
+    }
   }
 
   function reset(playback: PlaybackStatus = 'ready') {
@@ -161,6 +224,14 @@ export const useSimulator = create<Simulator>((set, get) => {
     demoProfile: false,
     enduranceDemoProfile: null,
     changes: {},
+    evidence: null,
+    evidenceSnapshot: null,
+    evidenceVersion: 0,
+    evidenceBusy: false,
+    evidenceError: null,
+    selectedEvidence: null,
+    selectEvidence: selectedEvidence => set({ selectedEvidence }),
+    setEvidence,
     routes: null,
     loading: true,
     error: null,
@@ -188,10 +259,12 @@ export const useSimulator = create<Simulator>((set, get) => {
       reset()
     },
     scenario: () => {
+      clearEvidence()
       set({ ...demo, strategy: 'balanced', mobility: configured(demo.profile), demoProfile: true, enduranceDemoProfile: null, changes: {}, speed: 1 })
       reset()
     },
     enduranceScenario: () => {
+      clearEvidence()
       const { start, end, profile, maxDistance } = mall.enduranceDemo
       const preset = profile as Profile
       const defaults = configured(preset)
@@ -200,6 +273,7 @@ export const useSimulator = create<Simulator>((set, get) => {
       reset()
     },
     resilienceScenario: () => {
+      clearEvidence()
       const { start, end, profile, maxDistance, changes } = mall.resilienceDemo
       const preset = profile as Profile
       const defaults = configured(preset)
@@ -255,8 +329,8 @@ export const useSimulator = create<Simulator>((set, get) => {
     },
     setSpeed: speed => set({ speed }),
     tick: delta => {
-      const { status, loading, error, motion, speed, profile, mobility, routes, changes, end } = get()
-      if (status !== 'running' || loading || error) return
+      const { status, loading, error, motion, speed, profile, mobility, routes, changes, end, evidenceBusy } = get()
+      if (status !== 'running' || loading || error || evidenceBusy) return
       const preset = profileById[profile]
       const time = Math.min(delta, .07) * speed * preset.speed / preset.endurance.speed
       const moved = currentRest(motion)
