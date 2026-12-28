@@ -1,21 +1,22 @@
 import {
   Armchair, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
-  Play, RotateCcw, Route as RouteIcon, Timer,
+  Play, RotateCcw, Route as RouteIcon, ShieldCheck, Timer,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { MobilitySettings } from './MobilitySettings'
 import { duration, featureById, nodes } from '../simulation/mall'
 import { currentRest } from '../simulation/motion'
+import { strategies, type Strategy } from '../simulation/resilience'
 import { useSimulator } from '../simulation/store'
 
 const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
-export function Planner({ compare, toggleCompare, loadEndurance }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void }) {
-  const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
+export function Planner({ compare, toggleCompare, loadEndurance, loadResilience }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void }) {
+  const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, strategy, setStrategy, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, routes: state.routes, status: state.status,
     speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance, approachSeconds: state.approachSeconds,
-    resting: currentRest(state.motion)?.feature,
+    resting: currentRest(state.motion)?.feature, strategy: state.strategy, setStrategy: state.setStrategy,
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
     playable: state.status !== 'blocked' && Boolean(state.motion.legs[state.motion.index]),
   })))
@@ -52,10 +53,16 @@ export function Planner({ compare, toggleCompare, loadEndurance }: { compare: bo
           </label>
         </div>
         <MobilitySettings />
+        <label className="mobility-field strategy-control"><span><ShieldCheck size={14} /> Routing strategy</span>
+          <select aria-label="Routing strategy" value={strategy} onChange={event => setStrategy(event.target.value as Strategy)}>
+            {Object.entries(strategies).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
         <button className="compare-toggle" aria-expanded={compare} aria-controls="profile-comparison-slot" onClick={toggleCompare}>
           <GitCompareArrows size={15} /> Compare profiles <ChevronDown size={14} />
         </button>
         <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>
+        <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
