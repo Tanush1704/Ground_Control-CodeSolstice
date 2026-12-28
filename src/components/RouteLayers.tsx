@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import { Accessibility, ArrowDownUp, CircleAlert, DoorOpen, Flag, Footprints, MapPin, PersonStanding, TriangleAlert } from 'lucide-react'
-import { Group } from 'three'
+import { Group, Vector3 } from 'three'
+import { palette } from '../palette'
 import { useShallow } from 'zustand/react/shallow'
 import { MapLabel } from './MapLabel'
 import type { Metrics } from '../simulation/api'
@@ -15,7 +16,7 @@ const profileIcons = { pedestrian: Footprints, elderly: PersonStanding, wheelcha
 function Dot({ position, color }: { position: Position; color: string }) {
   return (
     <group position={position} rotation-x={-Math.PI / 2}>
-      <mesh><circleGeometry args={[.39, 28]} /><meshBasicMaterial color="white" /></mesh>
+      <mesh><circleGeometry args={[.39, 28]} /><meshBasicMaterial color={palette.ink} /></mesh>
       <mesh position-z={.004}><circleGeometry args={[.27, 24]} /><meshBasicMaterial color={color} /></mesh>
     </group>
   )
@@ -41,8 +42,10 @@ function Path({ route, floor, accessible }: { route: Route; floor: SceneFloor; a
   if (part.length) parts.push(part)
   return parts.filter(segment => segment.length > 1).map((segment, index) => (
     <group key={index}>
-      {accessible && <Line points={segment} color="#fbfff6" lineWidth={6.4} depthWrite={false} renderOrder={2} toneMapped={false} />}
-      <Line points={segment} color={accessible ? '#0e9863' : '#3878ed'} lineWidth={accessible ? 4.1 : 3.15} dashed={!accessible} dashSize={.44} gapSize={.28} depthWrite={false} renderOrder={3} toneMapped={false} />
+      <Line points={segment} color={accessible ? palette.ink : palette.violetInk} lineWidth={accessible ? 8 : 6.6}
+        dashed={!accessible} dashSize={.48} gapSize={.26} depthWrite={false} renderOrder={2} toneMapped={false} />
+      <Line points={segment} color={accessible ? palette.lime : palette.lavender} lineWidth={accessible ? 4.7 : 3.4}
+        dashed={!accessible} dashSize={.48} gapSize={.26} depthWrite={false} renderOrder={3} toneMapped={false} />
     </group>
   ))
 }
@@ -59,7 +62,7 @@ function Anchors({ floor }: { floor: SceneFloor }) {
         const [x, y, z] = positionOf(id, floor, .24)
         return (
           <group key={index}>
-            <Dot position={[x, y, z]} color={index ? '#514b6a' : '#0b8956'} />
+            <Dot position={[x, y, z]} color={index ? palette.lavender : palette.lime} />
             <MapLabel position={[x, y + (index ? .58 : .7), z + (index ? 0 : .65)]} layer={27}>
               <span className={'map-tag ' + (index ? 'destination-tag' : 'origin-tag')}><Icon size={13} strokeWidth={2.3} />{node.label}</span>
             </MapLabel>
@@ -101,13 +104,16 @@ export function Barriers({ floor }: { floor: SceneFloor }) {
       <group key={edge.from + edge.to}>
         {stops.map((point, index) => (
           <group position={point} key={index} rotation-y={radians}>
-            <mesh rotation-x={-Math.PI / 2}><ringGeometry args={[.58, .71, 32]} /><meshBasicMaterial color="#d74641" /></mesh>
-            <mesh position-y={.34}><boxGeometry args={[1.05, .22, .13]} /><meshStandardMaterial color="#db4e45" /></mesh>
-            <mesh position={[-.38, .15, 0]}><boxGeometry args={[.08, .3, .16]} /><meshStandardMaterial color="#aa4b42" /></mesh>
-            <mesh position={[.38, .15, 0]}><boxGeometry args={[.08, .3, .16]} /><meshStandardMaterial color="#aa4b42" /></mesh>
+            <mesh rotation-x={-Math.PI / 2}><ringGeometry args={[.58, .71, 32]} /><meshBasicMaterial color={palette.coral} /></mesh>
+            <mesh position-y={.34}><boxGeometry args={[1.05, .22, .13]} /><meshStandardMaterial color={palette.coral} /></mesh>
+            {[-.32, 0, .32].map(x => <mesh key={x} position={[x, .34, .073]} rotation-z={-.7}>
+              <boxGeometry args={[.061, .206, .014]} /><meshBasicMaterial color={palette.warningInk} toneMapped={false} />
+            </mesh>)}
+            <mesh position={[-.38, .15, 0]}><boxGeometry args={[.08, .3, .16]} /><meshStandardMaterial color={palette.warningInk} /></mesh>
+            <mesh position={[.38, .15, 0]}><boxGeometry args={[.08, .3, .16]} /><meshStandardMaterial color={palette.warningInk} /></mesh>
           </group>
         ))}
-        {(typeof floor !== 'number' || !vertical) && <Line points={[from, to]} color="#d34a41" dashed dashSize={.33} gapSize={.23} lineWidth={2.9} toneMapped={false} />}
+        {(typeof floor !== 'number' || !vertical) && <Line points={[from, to]} color={palette.coral} dashed dashSize={.33} gapSize={.23} lineWidth={2.9} toneMapped={false} />}
         <MapLabel position={[anchor[0], anchor[1] + 1.08, anchor[2]]} layer={29}>
           <span className="map-tag barrier-tag"><CircleAlert size={12} />{label} closed</span>
         </MapLabel>
@@ -121,6 +127,9 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
   const heading = useRef<Group>(null)
   const left = useRef<Group>(null)
   const right = useRef<Group>(null)
+  const wheel = useRef<Group>(null)
+  const prior = useRef(new Vector3())
+  const hasPosition = useRef(false)
   const invalidate = useThree(state => state.invalidate)
   const profile = useSimulator(state => state.profile)
   const start = useSimulator(state => state.start)
@@ -143,6 +152,12 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
       if (Math.hypot(vector.x, vector.z) > .01) facing.rotation.y = Math.atan2(vector.x, vector.z)
     }
     body.position.set(...motionPosition(motion, floor))
+    const distance = Math.hypot(body.position.x - prior.current.x, body.position.z - prior.current.z)
+    if (wheel.current && hasPosition.current && moving && !leg?.edge.elevator && distance < 1.5) {
+      for (const tire of wheel.current.children) tire.rotation.z -= distance / .28
+    }
+    prior.current.copy(body.position)
+    hasPosition.current = true
     body.visible = show && (typeof floor !== 'number' || motionFloor(motion) === floor)
     const stride = moving && leg && !leg.edge.elevator ? Math.sin(clock.elapsedTime * 9 * simulation.speed) * .34 : 0
     if (left.current) left.current.rotation.x = stride
@@ -154,15 +169,44 @@ function Visitor({ floor, show, marker }: { floor: SceneFloor; show: boolean; ma
     <group ref={group} position={positionOf(start, floor, .12)}>
       <group ref={heading}>
         <mesh position={[0, wheelchair ? .99 : 1.33, 0]} castShadow><sphereGeometry args={[.15, 12, 10]} /><meshStandardMaterial color="#c78f70" /></mesh>
-        <mesh position={[0, wheelchair ? .76 : .94, 0]} castShadow><capsuleGeometry args={[.17, .22, 4, 8]} /><meshStandardMaterial color={profile === 'elderly' ? '#95699c' : '#22795d'} /></mesh>
+        <mesh position={[0, wheelchair ? .76 : .94, 0]} castShadow><capsuleGeometry args={[.17, .22, 4, 8]} /><meshStandardMaterial color={profile === 'elderly' ? palette.lavender : palette.ink} /></mesh>
         {wheelchair ? <>
-          <mesh position={[0, .32, .07]} castShadow><boxGeometry args={[.44, .09, .55]} /><meshStandardMaterial color="#3c524b" /></mesh>
-          <mesh position={[0, .49, -.23]} castShadow><boxGeometry args={[.43, .42, .075]} /><meshStandardMaterial color="#40514a" /></mesh>
-          {[-.25, .25].map(x => <group key={x} position={[x, .28, -.095]} rotation-y={Math.PI / 2}>
-            <mesh castShadow><torusGeometry args={[.24, .038, 6, 20]} /><meshStandardMaterial color="#263831" /></mesh>
-            <mesh><circleGeometry args={[.16, 12]} /><meshStandardMaterial color="#b3c2b9" side={2} /></mesh>
+          <mesh position={[0, .51, -.24]} castShadow>
+            <boxGeometry args={[.37, .34, .075]} /><meshStandardMaterial color={palette.lavender} />
+          </mesh>
+          <mesh position={[0, .365, .035]} castShadow>
+            <boxGeometry args={[.39, .07, .46]} /><meshStandardMaterial color={palette.ink} />
+          </mesh>
+          <mesh position={[0, .115, .31]} castShadow>
+            <boxGeometry args={[.32, .035, .18]} /><meshStandardMaterial color="#606e69" metalness={.4} />
+          </mesh>
+          <group ref={wheel}>
+            {[-.245, .245].map(x => <group key={x} position={[x, .28, -.10]} rotation-y={Math.PI / 2}>
+              <mesh castShadow><torusGeometry args={[.245, .035, 7, 24]} /><meshStandardMaterial color="#292c2a" /></mesh>
+              <mesh position-z={Math.sign(x) * .045}><torusGeometry args={[.217, .012, 5, 24]} /><meshStandardMaterial color="#c4d0c8" metalness={.5} roughness={.37} /></mesh>
+              <mesh><sphereGeometry args={[.036, 8, 6]} /><meshStandardMaterial color="#637e72" /></mesh>
+              {[0, Math.PI / 3, -Math.PI / 3].map(angle => <mesh key={angle} rotation-z={angle}>
+                <boxGeometry args={[.016, .445, .016]} /><meshStandardMaterial color="#aebdb4" metalness={.32} />
+              </mesh>)}
+            </group>)}
+          </group>
+          {[-.16, .16].map(x => <group key={x} position-x={x}>
+            <mesh position={[0, .075, .28]} rotation-z={Math.PI / 2}>
+              <cylinderGeometry args={[.068, .068, .035, 12]} /><meshStandardMaterial color="#2f3834" />
+            </mesh>
+            <mesh position={[0, .24, .18]} rotation-x={-.49}>
+              <capsuleGeometry args={[.052, .19, 3, 7]} /><meshStandardMaterial color="#3f5350" />
+            </mesh>
+            <mesh position={[0, .395, .13]} rotation-x={Math.PI / 2}>
+              <capsuleGeometry args={[.061, .22, 3, 7]} /><meshStandardMaterial color="#3f5350" />
+            </mesh>
+            <mesh position={[Math.sign(x) * .031, .66, .07]} rotation-x={.7}>
+              <capsuleGeometry args={[.049, .21, 4, 7]} /><meshStandardMaterial color="#c78f70" />
+            </mesh>
           </group>)}
-          <mesh position={[.14, .10, .26]} rotation-z={Math.PI / 2}><cylinderGeometry args={[.09, .09, .28, 10]} /><meshStandardMaterial color="#394941" /></mesh>
+          <mesh position={[0, 1.059, -.025]}>
+            <sphereGeometry args={[.123, 12, 8, 0, Math.PI * 2, 0, Math.PI * .53]} /><meshStandardMaterial color="#40352e" />
+          </mesh>
         </> : <>
           <group ref={left} position={[-.1, .66, 0]}><mesh position-y={-.29} castShadow><capsuleGeometry args={[.069, .45, 3, 7]} /><meshStandardMaterial color="#425650" /></mesh></group>
           <group ref={right} position={[.1, .66, 0]}><mesh position-y={-.29} castShadow><capsuleGeometry args={[.069, .45, 3, 7]} /><meshStandardMaterial color="#425650" /></mesh></group>
@@ -187,7 +231,7 @@ function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metri
     {metrics.inaccessible.filter(id => showsFloor(floor, nodes[id].floor)).map(id => {
       const [x, y, z] = positionOf(id, floor, .22)
       return <group key={id}>
-        <Dot position={[x, y, z]} color="#c95349" />
+        <Dot position={[x, y, z]} color={palette.coral} />
         <MapLabel position={[x, y + .95, z]} layer={27}>
           <span className="map-tag barrier-tag"><CircleAlert size={12} />{nodes[id].label}</span>
         </MapLabel>
@@ -203,9 +247,9 @@ function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metri
       const label = features.find(item => item.id === feature)?.label
       const displayLabel = mall.edges.find(item => 'feature' in item && item.feature === feature) === edge
       return <group key={edge.from + edge.to}>
-        {nodes[edge.from].floor === nodes[edge.to].floor && <Line points={[a, b]} color="#c28b3e" lineWidth={4} toneMapped={false} />}
+        {nodes[edge.from].floor === nodes[edge.to].floor && <Line points={[a, b]} color={palette.coral} lineWidth={4} dashed dashSize={.38} gapSize={.24} toneMapped={false} />}
         {displayLabel && <>
-          <Dot position={[x, y, z]} color="#c28b3e" />
+          <Dot position={[x, y, z]} color={palette.coral} />
           <MapLabel position={[x, y + .9, z]} layer={27}>
             <span className="map-tag critical-tag"><TriangleAlert size={12} />{label}</span>
           </MapLabel>
