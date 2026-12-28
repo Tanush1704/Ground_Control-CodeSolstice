@@ -1,5 +1,5 @@
 import {
-  Armchair, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
+  Armchair, Camera, ScanLine, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
   Play, RotateCcw, Route as RouteIcon, ShieldCheck, Timer,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,7 +13,7 @@ import { useSimulator } from '../simulation/store'
 const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
-export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence, loadCheckpoints }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void; loadCheckpoints: () => void }) {
+export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence, loadCheckpoints, loadScanner }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void; loadCheckpoints: () => void; loadScanner: (demo: boolean) => void }) {
   const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, recoveryRest, strategy, setStrategy, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, routes: state.routes, status: state.status,
     speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance, approachSeconds: state.approachSeconds,
@@ -69,6 +69,8 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>
         <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>
         <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>
+        <button className="endurance-demo" onClick={() => loadScanner(false)}><Camera size={15} /> Accessibility scanner <ArrowRight size={14} /></button>
+        <button className="endurance-demo" onClick={() => loadScanner(true)}><ScanLine size={15} /> See it. Report it. Reroute. <ArrowRight size={14} /></button>
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
