@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Box3, MathUtils, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { makeFloor } from '../simulation/geometry'
-import { floorY, mall, profiles, type CameraMode } from '../simulation/mall'
+import { floorY, isMall, mall, profiles, type CameraMode } from '../simulation/mall'
 import { currentRest, legVector, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
-const walls = [0, 1].flatMap(floor => makeFloor(floor).filter(shape => shape.wall).map(shape => {
+const walls = (isMall ? [0, 1] : []).flatMap(floor => makeFloor(floor).filter(shape => shape.wall).map(shape => {
   const [x, y, z] = shape.at
   const [dx, dy, dz] = shape.size.map(value => value / 2 + .09)
   const level = floorY(floor, 'building')
