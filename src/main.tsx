@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
 import { GuidedDemo } from './components/GuidedDemo'
+import { ProfileComparison } from './components/ProfileComparison'
 import { Planner } from './components/Planner'
-import { mall, type CameraMode } from './simulation/mall'
+import { mall, type CameraMode, type Profile } from './simulation/mall'
 import { motionFloor } from './simulation/motion'
 import { useSimulator } from './simulation/store'
 import './styles.css'
@@ -14,6 +15,7 @@ const Viewport = lazy(() => import('./components/Viewport'))
 function App() {
   const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis'>('navigation')
+  const [compare, setCompare] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
   const [cameraMode, setCameraMode] = useState<CameraMode>('overview')
   const [demoRevision, setDemoRevision] = useState(0)
@@ -26,6 +28,7 @@ function App() {
   useEffect(reset, [reset])
 
   function loadPreset() {
+    setCompare(false)
     loadDemo()
     setMode('navigation')
     setCameraMode('overview')
@@ -55,6 +58,20 @@ function App() {
     setCameraMode(step === 3 || step === 4 ? 'first' : step === 5 ? 'follow' : 'overview')
     setHeatmap(step >= 6)
     if (step === 6) setDemoRevision(revision => revision + 1)
+  }
+
+  function toggleComparison() {
+    if (!compare) requestAnimationFrame(() => document.querySelector('#profile-comparison-slot')?.scrollIntoView({ block: 'nearest' }))
+    setCompare(value => !value)
+  }
+
+  function exploreProfile(profile: Profile, layer: 'route' | 'heatmap' | 'play') {
+    useSimulator.getState().activateProfile(profile, layer === 'play')
+    setMode('navigation')
+    setCameraMode('overview')
+    setHeatmap(layer === 'heatmap')
+    setDemoRevision(revision => revision + 1)
+    document.querySelector('.stage')?.scrollIntoView({ block: 'nearest' })
   }
 
   function closeGuide() {
@@ -115,12 +132,15 @@ function App() {
         </section>
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         <div className="simulation-layout">
-          {navigation ? <Planner /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
             <InfrastructureControls />
+            <div id="profile-comparison-slot" hidden={!navigation || !compare}>
+              {navigation && compare && <ProfileComparison explore={exploreProfile} />}
+            </div>
           </div>
         </div>
         <footer className="app-footer">
