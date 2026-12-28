@@ -10,7 +10,7 @@ const vite = await createServer({
 after(() => vite.close())
 
 const { advance, atNode, handoff, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
-const { makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
+const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
 const { nextInstruction } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
 
@@ -102,4 +102,12 @@ test('an inaccessible reroute holds a paused visitor in place unless immediate c
   assert.equal(plannedStatus('running', false, [safe]), 'running')
   assert.equal(plannedStatus('paused', false, [egress]), 'running')
   assert.equal(plannedStatus('blocked', true, [safe]), 'ready')
+})
+
+test('out-of-service lift doors stay closed at the landing but clear an occupied threshold', () => {
+  assert.equal(liftDoorOffset(0, -1, true, false, false).displacement, .41)
+  assert.equal(liftDoorOffset(0, -1, true, true, false).displacement, 1.18)
+  assert.deepEqual(liftDoorOffset(0, -1.32, true, false, true), { displacement: 1.18, immediate: true })
+  assert.equal(liftDoorOffset(0, -1.32, false, true, false).displacement, .41)
+  assert.equal(liftDoorOffset(1.2, -1.32, true, true, false).displacement, .41)
 })
