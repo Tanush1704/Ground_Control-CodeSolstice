@@ -25,6 +25,15 @@ class HardConstraints(BaseModel):
     doors: Literal["any", "automatic_or_open"]
 
 
+class Endurance(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    max_distance: float | None = Field(default=None, ge=1, le=5000)
+    speed: float = Field(default=1.1, ge=0.1, le=4)
+    rest_seconds: int = Field(default=30, ge=1, le=1800)
+    rest_requirement: Literal["any_seat", "back_and_arms", "aid_space"] = "any_seat"
+
+
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -32,6 +41,7 @@ class Preferences(BaseModel):
     avoid_manual_doors: bool = False
     avoid_turns: bool = False
     avoid_elevators: bool = False
+    prefer_seating: bool = False
 
 
 class Mobility(BaseModel):
@@ -40,9 +50,10 @@ class Mobility(BaseModel):
     preset: Preset
     hard: HardConstraints
     preferences: Preferences = Field(default_factory=Preferences)
+    endurance: Endurance = Field(default_factory=Endurance)
 
 
 PRESETS = {
-    item["id"]: Mobility(preset=item["id"], hard=item["hard"], preferences=item["preferences"])
+    item["id"]: Mobility(preset=item["id"], hard=item["hard"], preferences=item["preferences"], endurance=item["endurance"])
     for item in json.loads((Path(__file__).resolve().parents[1] / "data" / "mobility-presets.json").read_text())
 }
