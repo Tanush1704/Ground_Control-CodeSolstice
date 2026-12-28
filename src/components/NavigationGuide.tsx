@@ -1,11 +1,11 @@
-import { ArrowDownUp, ArrowUp, CornerUpLeft, CornerUpRight, Flag, RotateCcw, TriangleAlert } from 'lucide-react'
+import { Armchair, ArrowDownUp, ArrowUp, CornerUpLeft, CornerUpRight, Flag, RotateCcw, TriangleAlert } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { floorName, nextInstruction } from '../simulation/guidance'
 import { nodes } from '../simulation/mall'
 import { motionFloor } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
-const icons = { lift: ArrowDownUp, ahead: ArrowUp, left: CornerUpLeft, right: CornerUpRight, flag: Flag, warning: TriangleAlert, turn: RotateCcw }
+const icons = { rest: Armchair, lift: ArrowDownUp, ahead: ArrowUp, left: CornerUpLeft, right: CornerUpRight, flag: Flag, warning: TriangleAlert, turn: RotateCcw }
 
 export function NavigationGuide() {
   const { end, destinationFloor, status, warning, floor, text, detail, icon } = useSimulator(useShallow(state => {
