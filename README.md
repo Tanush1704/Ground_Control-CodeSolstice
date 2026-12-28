@@ -151,6 +151,33 @@ A scenario stays in the client, and API requests carry the active feature state.
 
 Analysis compares the current scenario with the original mall for the same origin and visitor profile. Reachability counts marked destinations and excludes the starting point. Average accessible travel distance uses the shortest verified physical route to each reachable destination so infrastructure analysis is comparable with or without routing preferences. Additional distance compares paired routes to destinations reachable in both modes. A managed link is critical when disabling it makes a currently reachable destination inaccessible. The dependency list also reports detours, so an outage can have a measured impact when a backup remains available.
 
+## V3.5 environmental evidence
+
+Open **Can you trust this route?** in the route planner. The walkthrough compares the unverified West elevator shortcut with the recently verified East route, creates a corridor conflict, advances a breakdown past expiry, and restores the West route with fresh observations. Closing the West elevator then demonstrates a verified recovery via the East elevator.
+
+The **Environmental evidence** panel shows simulated fixture status, source, observation time, validity, and optional measurement uncertainty. Select a map marker to see the report. Add observations or advance the fixed simulation clock to test expiry. The scenario stays in the browser session, and the API evaluates one snapshot per request. The model uses synthetic reports for Grandview Mall.
+
+| State | Routing interpretation |
+| --- | --- |
+| Verified | A current operational report permits further mobility checks. Recently verified fixtures have lower ranking costs. |
+| Stale | Usable evidence expired or the remaining operational report predates a breakdown. |
+| Unavailable | A current simulated breakdown blocks traversal. |
+| Unknown | A monitored feature has no observation by the evaluation time. |
+| Conflicting | Current simulated reports disagree. |
+
+Stale, unknown, and conflicting fixtures can appear in penalised diagnostic alternatives. The planner labels those routes **Preview only** and excludes them from playback, verified fallbacks, and verified reachability totals. Diagnostic routes still require known geometry and confirmed rests. Expiry alone cannot reopen an unavailable fixture. Simulated closures take precedence, and existing hard geometry and walking endurance rules apply while finding alternatives. Unmonitored features use the existing synthetic scenario defaults. Unrelated or clock-only changes leave the active route in place. The simulator reassesses remaining route dependencies when evidence changes.
+
+### Evidence benchmark
+
+Open **Routing benchmark → Evidence**. The dashboard computes five strategies across 17 fixed origin–destination scenarios, including the ten original disruptions and seven evidence cases involving expiry, restoration, conflict, and an unrelated observation. The original disruption benchmark is still available.
+
+- **Verified trips** counts cases whose initial plan passes both mobility checks and the evidence snapshot. **Uncertain routes** counts initial plans using stale, unknown, or conflicting monitored fixtures.
+- **Mobility violations** counts failed geometry or endurance checks in the path travelled before the event and the proposed recovery. **Recovered** requires verified evidence and a feasible route from the waypoint with the distance already walked. The remaining cases count as **Stranded**.
+- **Unneeded replans** counts fresh route requests when the changed fixture lies outside a remaining itinerary that still passes all checks. The conventional, binary step-free, and personalised baselines replan on event notifications. The legacy resilience baseline keeps the itinerary when a simulated closure is outside it. The evidence-aware strategy keeps a remaining trip that still passes the evidence and physical checks.
+- **Routing and replanning latency** measure local server compute. Replanning averages cases where the strategy ran a new route calculation. Validation and network time are excluded.
+
+The simulator does not predict conditions during travel. The clock advances only when the user changes it. Optional measurement uncertainty is displayed alongside source data. Clearances and endurance use the existing synthetic physical model. There is no live building monitoring, persistent evidence store, or independent source authentication. Benchmark outcomes apply to the fixed cases and should be interpreted as simulation results.
+
 ## Simulation assumptions
 
 All measurements are synthetic. Room openings and elevator jambs, cabins and landings use shared rendering dimensions. Ramp slope uses rise above the entry lip divided by horizontal run. Open concourses and junctions use conservatively modeled clear widths and turning areas. The atrium shortcut has an intentionally unmeasured threshold. Clearance checks approximate equipment as a rectangle and turns as planar heading changes. Elevator egress uses the same sill, with space checked for straight entry and exit. The simulation does not calculate a continuous swept path, door forces, or real-world accessibility certification. Elevator boarding, cabin movement, and clearing to a landing are simplified. The model omits waiting times, capacity limits, door timings, and emergency procedures. Playback speeds are tuned for demonstrations. Temporary barriers occupy a segment midpoint for egress, and route planning treats the entire segment as closed. Navigation relies on the supplied graph and procedural room-wall clearance. Visitor cameras follow that graph automatically.
