@@ -33,9 +33,22 @@ for entry in MALL["edges"]:
     GRAPH.add_edge(start, end, **edge)
 
 
+def edge_blockers(edge: dict) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(key for key in (edge.get("elevator"), edge.get("feature"), edge.get("gate")) if key))
+
+
+def closed_feature(edge: dict, changes: dict[str, bool]) -> str | None:
+    return next((key for key in edge_blockers(edge) if not changes.get(key, DEFAULTS[key])), None)
+
+
+def encode_leg(a: str, b: str) -> dict:
+    edge = GRAPH[a][b]
+    survey = edge.get("survey") or {}
+    boarding = survey.get("fixture") if survey.get("kind") == "lift_door" and b.endswith("_cabin") else None
+    return {"from": a, "to": b, "boarding": boarding,
+            **{key: edge.get(key) for key in ("distance", "feature", "elevator", "stairs", "gate")}}
+
+
 def encode_route(path: list[str]) -> dict:
-    legs = [
-        {"from": a, "to": b, **{key: GRAPH[a][b].get(key) for key in ("distance", "feature", "elevator", "stairs")}}
-        for a, b in zip(path, path[1:])
-    ]
+    legs = [encode_leg(a, b) for a, b in zip(path, path[1:])]
     return {"nodes": path, "legs": legs, "distance": round(sum(leg["distance"] for leg in legs), 3)}
