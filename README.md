@@ -2,9 +2,37 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V3 local review
+
+V3 Phase 1 updates the visual identity and procedural mall. The routing graph, algorithms, visitor scenarios, and infrastructure metrics are inherited from V2.
+
+Install the project dependencies as described below. Use a terminal for the API.
+
+```sh
+source .venv/bin/activate
+python -m uvicorn server.main:app --host 127.0.0.1 --port 8001
+```
+
+From a second terminal, start the frontend on its own port.
+
+```sh
+GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8001 npm run dev -- --port 5174 --strictPort
+```
+
+Open [GroundControl V3](http://127.0.0.1:5174/). Choose **First person** in the camera control to see the shop signs, floor finish and elevator cabin at visitor height. The glazing, signage and lift door motion are procedural visuals. Elevator physics and accessibility measurements still use the synthetic graph.
+
+## Get the code
+
+Use Node.js 22.x and Python 3.11.
+
+```sh
+git clone https://github.com/Tanush1704/Ground_Control-CodeSolstice.git
+cd Ground_Control-CodeSolstice
+```
+
 ## Run locally
 
-Use Node.js 20.19+ or 22.12+ and Python 3.11–3.14. Install the dependencies in the project directory.
+Install the dependencies in the project directory. Local development works with the defaults in [.env.example](.env.example).
 
 ```sh
 npm ci
@@ -25,14 +53,14 @@ Start Vite in a separate terminal.
 npm run dev
 ```
 
-Open [GroundControl](http://127.0.0.1:5173). Vite proxies simulation requests to FastAPI on port 8000. The [OpenAPI console](http://127.0.0.1:8000/docs) describes the route and analysis endpoints.
+Vite proxies relative API requests to FastAPI on port 8000. To change the local target, copy `.env.example` to `.env.local` and set `GROUNDCONTROL_DEV_API_URL`. Keep `VITE_API_BASE_URL` unset for local proxying. [Local app](http://127.0.0.1:5173) · [Local OpenAPI console](http://127.0.0.1:8000/docs)
 
 ```sh
 npm run build
 npm test
 ```
 
-Run the tests from a terminal with the virtual environment activated. To serve the production build locally, run `npm run preview` with FastAPI still running.
+Run the tests from a terminal with the virtual environment activated. To serve the build locally, run `npm run preview` with FastAPI still running.
 
 ## Experience the Difference
 
