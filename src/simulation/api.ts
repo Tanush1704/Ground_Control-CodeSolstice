@@ -1,5 +1,6 @@
 import type { Mobility } from './mobility'
 import type { Changes, RoutePair } from './mall'
+import type { EvidenceInput, EvidenceSnapshot, EvidenceState } from './evidence'
 import type { Assessment, Segment, Strategy } from './resilience'
 
 export type FeatureImpact = {
@@ -7,6 +8,7 @@ export type FeatureImpact = {
   label: string
   type: string
   available: boolean
+  evidence_state?: EvidenceState
   lost: string[]
   detours: number
   average_detour: number
@@ -34,7 +36,7 @@ export type AnalysisResult = {
   }
 }
 
-export type Scenario = { start: string; profile: Mobility; changes: Changes }
+export type Scenario = { start: string; profile: Mobility; changes: Changes; evidence?: EvidenceInput }
 
 type BenchmarkMetrics = {
   violations: number; recovery_m: number | null; additional_m: number | null; planning_ms: number
@@ -44,20 +46,36 @@ export type BenchmarkResult = {
   strategies: (BenchmarkMetrics & { id: string; label: string; recovered: number; stranded: number })[]
   runs: (BenchmarkMetrics & { scenario: string; strategy: string; recovered: boolean })[]
 }
-export async function getBenchmark(signal: AbortSignal): Promise<BenchmarkResult> {
-  const response = await fetch(apiOrigin + '/api/benchmark', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) })
+const ANALYSIS_TIMEOUT_MS = 25_000
+
+type EvidenceMetrics = {
+  violations: number; planning_ms: number; replanning_ms: number | null
+}
+export type EvidenceBenchmarkResult = {
+  scenarios: string[]
+  strategies: (EvidenceMetrics & {
+    id: string; label: string; verified: number; uncertain: number; recovered: number; stranded: number; unnecessary: number
+  })[]
+  runs: (EvidenceMetrics & { strategy: string; scenario: string; recovered: boolean; uncertain: boolean })[]
+}
+
+export const getBenchmark = (signal: AbortSignal) => fetchBenchmark<BenchmarkResult>('benchmark', signal)
+export const getEvidenceBenchmark = (signal: AbortSignal) => fetchBenchmark<EvidenceBenchmarkResult>('benchmark/evidence', signal)
+
+async function fetchBenchmark<T>(resource: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(apiOrigin + '/api/' + resource, { signal: AbortSignal.any([signal, AbortSignal.timeout(ANALYSIS_TIMEOUT_MS)]) })
   if (!response.ok) throw new Error('Benchmark unavailable')
   return response.json()
 }
 
 const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 
-async function post<T>(resource: string, data: object, signal?: AbortSignal): Promise<T> {
+async function post<T>(resource: string, data: object, signal?: AbortSignal, timeoutMs = 8_000): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
   if (!response.ok) throw new Error('Could not reach the simulation server. Try again in a moment.')
   return response.json()
@@ -67,6 +85,7 @@ type JourneyRequest = Scenario & { end: string; previous?: string; walked?: numb
 export const getRoutes = (data: JourneyRequest & { segment?: Segment }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
 export const getFallbacks = (data: JourneyRequest & { nodes: string[]; rests: Record<number, string> }, signal?: AbortSignal) =>
   post<Assessment | null>('fallbacks', data, signal)
+export const getEvidence = (input: EvidenceInput, signal?: AbortSignal) => post<EvidenceSnapshot>('evidence', input, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
 
@@ -74,6 +93,7 @@ export type HeatStatus = 'reachable' | 'limited' | 'unreachable' | 'unknown'
 export type HeatmapResult = {
   nodes: Record<string, HeatStatus>
   links: { from: string; to: string; status: HeatStatus }[]
+  evidence_active?: boolean
   endurance_active?: boolean
   criteria: { detour_metres: number; detour_percent: number }
 }
@@ -81,4 +101,4 @@ export const getHeatmap = (data: Scenario, signal?: AbortSignal) => post<Heatmap
 
 export type Comparison = { routes: RoutePair; analysis: AnalysisResult; heatmap: HeatmapResult }
 export const getComparison = (data: Scenario & { end: string; alternative: Mobility; strategy: Strategy }, signal?: AbortSignal) =>
-  post<[Comparison, Comparison]>('compare', data, signal)
+  post<[Comparison, Comparison]>('compare', data, signal, ANALYSIS_TIMEOUT_MS)
