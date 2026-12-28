@@ -8,10 +8,13 @@ env/
 # Local environment and credentials
 .env
 .env.*
+!/.env.example
 *.env
 .envrc
 .npmrc
 .pypirc
+.aws/
+.ssh/
 secrets/
 .secrets/
 secrets.*
@@ -34,6 +37,8 @@ htmlcov/
 # Caches and local metadata
 .cache/
 .vite/
+.vercel/
+.render/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
