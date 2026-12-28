@@ -6,6 +6,7 @@ export type Shape = {
   size: Position
   color: string
   rotation?: number
+  wall?: boolean
 }
 
 export function makeFloor(level: number) {
@@ -24,7 +25,7 @@ export function makeFloor(level: number) {
     }
   }
   const wall = (x: number, z: number, w: number, d: number, height = 2.1) => {
-    box([x, height / 2, z], [w, height, d], '#f8f9f2')
+    shapes.push({ kind: 'box', at: [x, height / 2, z], size: [w, height, d], color: '#f8f9f2', wall: true })
     box([x, height + .02, z], [w + .015, .07, d + .015], '#d0d9cf')
   }
   const rail = (x: number, z: number, length: number, alongX: boolean) => {
@@ -67,7 +68,7 @@ export function makeFloor(level: number) {
     for (const [from, to] of [[left, door - doorWidth / 2], [door + doorWidth / 2, right]]) {
       if (to - from < .08) continue
       const midpoint = (from + to) / 2
-      box([midpoint, .51, front], [to - from, 1.02, .11], theme === 'cinema' ? '#ada3c4' : '#b6cac2')
+      shapes.push({ kind: 'box', at: [midpoint, .51, front], size: [to - from, 1.02, .11], color: theme === 'cinema' ? '#ada3c4' : '#b6cac2', wall: true })
       box([midpoint, 1.05, front], [to - from, .09, .17], '#eaf0e9')
       box([midpoint, .085, front], [to - from, .13, .16], '#8b9d90')
     }
@@ -130,12 +131,16 @@ export function makeFloor(level: number) {
     bench(.35, 7.92)
     box([13.8, .044, 4.56], [1.48, .08, 2.7], '#98ad9b')
     for (let i = 0; i < 7; i++) box([13.8, .089, 3.5 + i * .33], [1.43, .013, .035], '#ccd8c8')
-    for (let i = 0; i < 4; i++) box([11.3 + i * .28, .045 + i * .024, 6.15], [.28, .09 + i * .048, .8], '#b7b8ab')
+    for (let i = 0; i < 4; i++) box([11.3 + i * .55, .045 + i * .024, 5.35], [.55, .09 + i * .048, .65], '#b7b8ab')
   } else {
-    floor(0, -6.03, 32, 9.94)
-    floor(-8.48, .06, 15.04, 2.24)
-    floor(2.6, .06, 3.34, 2.24)
-    floor(10.54, .06, 10.92, 2.24)
+    floor(0, -6.82, 32, 8.36)
+    floor(-13.95, -1.98, 4.10, 1.32)
+    floor(0, -1.98, 20.2, 1.32)
+    floor(13.95, -1.98, 4.10, 1.32)
+    floor(0, -1.06, 32, .52)
+    floor(-8.48, .19, 15.04, 1.98)
+    floor(2.6, .19, 3.34, 1.98)
+    floor(10.54, .19, 10.92, 1.98)
     floor(-11.6, 5.07, 8.8, 7.8)
     floor(12.8, 3.05, 6.4, 3.8)
     rail(-11.6, 8.94, 8.8, true)
@@ -161,11 +166,11 @@ export function makeFloor(level: number) {
   box([15.49, .018, -1], [.9, .036, 2], '#c2d7c4')
 
   for (const x of [-11, 11]) {
-    box([x, .021, -1.76], [1.72, .05, 1.94], '#bfd3c2')
+    box([x, .021, -1.185], [1.72, .05, .27], '#bfd3c2')
     box([x - .91, 1.04, -1.99], [.13, 2.08, 1.36], '#769485')
     box([x + .91, 1.04, -1.99], [.13, 2.08, 1.36], '#769485')
     box([x, 1.04, -2.65], [1.93, 2.08, .16], '#b4c8b9')
-    box([x, 2.08, -1.87], [1.97, .15, 1.68], '#789687')
+    box([x, 2.08, -1.28], [1.97, .15, .16], '#789687')
     box([x + .72, 1.35, -1.29], [.22, .34, .055], '#3d6f58')
   }
   for (const room of mall.rooms.filter(item => item.floor === level)) shop(room)
