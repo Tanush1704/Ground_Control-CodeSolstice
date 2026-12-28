@@ -464,3 +464,33 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
 .benchmark-mode { display: flex; gap: 6px; margin-top: 8px; }
 .benchmark-mode button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
 .evidence-table { min-width: 865px; }
+
+.checkpoint-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); color: var(--ink); }
+.checkpoint-location, .checkpoint-actions { display: flex; align-items: center; gap: 8px; }
+.checkpoint-location svg, .checkpoint-primary svg { flex-shrink: 0; }
+.checkpoint-location strong, .checkpoint-location small { display: block; }
+.checkpoint-location strong { font-size: 13px; }
+.checkpoint-location small { font-size: 12px; }
+.checkpoint-actions { flex-wrap: wrap; }
+.checkpoint-controls button, .checkpoint-dialog button { min-height: 44px; }
+.checkpoint-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 39px; padding: 6px 12px; border: 1px solid var(--ink); border-radius: 8px; background: var(--lime); color: var(--ink-deep); font-weight: 700; font-size: 13px; cursor: pointer; }
+.checkpoint-primary:hover:not(:disabled) { background: var(--lavender); }
+.checkpoint-primary:disabled { cursor: default; opacity: .65; }
+.checkpoint-result { width: 100%; margin: 0; padding: 8px 10px; border-radius: 7px; background: var(--lavender); color: var(--ink-deep); font-size: 13px; }
+.checkpoint-dialog { margin: auto; width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px; border: 1px solid var(--ink); border-radius: 14px; color: var(--ink-deep); background: var(--white); }
+.checkpoint-dialog::backdrop { background: #172c28a3; }
+.checkpoint-dialog form { display: grid; gap: 12px; }
+.checkpoint-dialog p { margin: 0; font-size: 13px; }
+.checkpoint-dialog label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.checkpoint-dialog select, .checkpoint-dialog input { width: 100%; min-height: 44px; padding: 5px 9px; border: 1px solid var(--ink); border-radius: 6px; background: var(--white); color: var(--ink-deep); }
+.checkpoint-dialog summary { cursor: pointer; font-size: 13px; margin-bottom: 4px; }
+.checkpoint-dialog .checkpoint-actions { justify-content: end; }
+.navigation-guide.first-person { max-width: calc(100% - 30px); padding: 8px 10px; }
+.navigation-guide.first-person strong { font-size: clamp(16px, 2vw, 22px); line-height: 1.16; }
+.navigation-guide.first-person small { font-size: 12px; }
+.navigation-guide .speech-button { align-self: start; margin-left: auto; display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid #e0e9e4; border-radius: 7px; color: white; }
+.stage:has(.navigation-guide.first-person) .navigation-warning { bottom: auto; top: 130px; }
+@media (max-width: 480px) {
+  .checkpoint-controls { padding: 8px; }
+  .stage:has(.navigation-guide.first-person) .navigation-warning { top: 106px; }
+}
