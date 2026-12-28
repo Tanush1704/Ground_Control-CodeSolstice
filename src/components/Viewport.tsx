@@ -3,14 +3,28 @@ import { Armchair, Box, ChevronDown, CircleAlert, CircleCheck, Crosshair, Flag, 
 import { useShallow } from 'zustand/react/shallow'
 import { getHeatmap, type Metrics } from '../simulation/api'
 import type { CameraMode, Floor } from '../simulation/mall'
+import { nextCheckpoint } from '../simulation/checkpoints'
+import { positionOf } from '../simulation/mall'
+import { palette } from '../palette'
 import { currentRest } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
+import { CheckpointControls } from './CheckpointControls'
 import { EvidenceMarkers } from './EvidenceMarkers'
 import { HeatmapLegend, HeatmapOverlay } from './Heatmap'
 import { NavigationGuide } from './NavigationGuide'
 import { RouteLayers } from './RouteLayers'
 import { Scene, type CameraView, type ViewCommand } from './Scene'
+
+function CheckpointMarker() {
+  const node = useSimulator(state => state.status === 'blocked' || state.loading ? null : nextCheckpoint(state.motion)?.node)
+  if (!node) return null
+  const position = positionOf(node, 'building', .045)
+  return <group position={position} rotation-x={-Math.PI / 2}>
+    <mesh><ringGeometry args={[.57, .69, 24]} /><meshBasicMaterial color={palette.ink} /></mesh>
+    <mesh><ringGeometry args={[.59, .665, 24]} /><meshBasicMaterial color={palette.lavender} /></mesh>
+  </group>
+}
 
 export default function Viewport({ navigation, metrics, demoRevision, cameraMode, setCameraMode, heatmap, setHeatmap }: { navigation: boolean; metrics?: Metrics; demoRevision: number; cameraMode: CameraMode; setCameraMode: (mode: CameraMode) => void; heatmap: boolean; setHeatmap: (value: boolean) => void }) {
   const [showRoutes, setShowRoutes] = useState(true)
@@ -37,11 +51,13 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const StatusIcon = loading ? Loader : { running: resting ? Armchair : Play, paused: Pause, ready: CircleCheck, arrived: Flag, blocked: CircleAlert }[status]
   const liveText = loading ? 'Updating route' : { running: resting ? 'Rest in progress' : 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
+    <>
     <section className={'stage' + (overview ? '' : ' immersive')} aria-label="Mall viewport">
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
           {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
           {overview && <EvidenceMarkers floor={sceneFloor} />}
+          {!overview && <CheckpointMarker />}
           <RouteLayers floor={sceneFloor} navigation={navigation} metrics={metrics} first={actualMode === 'first'} showLabels={overview} showRoutes={showRoutes} />
         </Scene>
       </div>
@@ -61,7 +77,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
       </div>
       {heatmap && <HeatmapLegend data={heat.result} loading={heat.loading} error={heat.error} retry={heat.retry} />}
       {navigation && <div className={'viewport-status ' + status} role="status"><StatusIcon size={14} />{liveText}</div>}
-      {!overview && <NavigationGuide />}
+      {!overview && <NavigationGuide first={actualMode === 'first'} />}
       {overview && <><div className="map-legend" aria-label="Map legend">
         {navigation && showRoutes && <>
           <span><i className="legend-line accessible" />Accessible</span>
@@ -81,5 +97,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
         <button aria-label={view === 'iso' ? 'Switch to overhead view' : 'Switch to 3D view'} title={view === 'iso' ? 'Overhead view' : '3D view'} onClick={toggleView}><Scan size={17} /></button>
       </div></>}
     </section>
+    {navigation && <CheckpointControls />}
+    </>
   )
 }
