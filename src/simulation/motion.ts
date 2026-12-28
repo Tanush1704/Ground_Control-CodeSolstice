@@ -1,3 +1,4 @@
+import type { Segment } from './resilience'
 import { defaultFeatures, nodes, positionOf, type Changes, type Leg, type RestStop, type Position, type SceneFloor } from './mall'
 
 export type PlaybackStatus = 'ready' | 'running' | 'paused' | 'arrived' | 'blocked'
@@ -12,6 +13,7 @@ export type Motion = {
   rests?: RestStop[]
   restIndex?: number
   restElapsed?: number
+  strandedSegment?: Segment
 }
 export const atNode = (node: string, previous?: string): Motion => ({ node, legs: [], index: 0, progress: 0, previous })
 export const rawProgress = ({ from, to }: MotionLeg, progress: number) => from + (to - from) * progress
@@ -36,8 +38,7 @@ export function restProgress(motion: Motion, time: number, changes: Changes): Mo
 }
 
 export function isClosed(edge: Leg, changes: Changes) {
-  const feature = edge.elevator || edge.feature
-  return Boolean(feature && !(changes[feature] ?? defaultFeatures[feature]))
+  return [edge.elevator, edge.feature, edge.gate, edge.boarding].some(feature => feature && !(changes[feature] ?? defaultFeatures[feature]))
 }
 
 export function handoff(motion: Motion, changes: Changes) {
@@ -85,11 +86,17 @@ export function advance(motion: Motion, travel: number, changes: Changes): Motio
 }
 
 export function motionPosition(motion: Motion, floor: SceneFloor): Position {
+  if (motion.strandedSegment) {
+    const { source, target, progress } = motion.strandedSegment
+    return interpolate(source, target, progress, floor)
+  }
   const leg = motion.legs[motion.index]
   if (!leg || currentRest(motion)) return positionOf(motion.node, floor)
-  const from = positionOf(leg.edge.from, floor)
-  const to = positionOf(leg.edge.to, floor)
-  const fraction = rawProgress(leg, motion.progress)
+  return interpolate(leg.edge.from, leg.edge.to, rawProgress(leg, motion.progress), floor)
+}
+
+function interpolate(source: string, target: string, fraction: number, floor: SceneFloor): Position {
+  const from = positionOf(source, floor), to = positionOf(target, floor)
   return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction, from[2] + (to[2] - from[2]) * fraction]
 }
 
