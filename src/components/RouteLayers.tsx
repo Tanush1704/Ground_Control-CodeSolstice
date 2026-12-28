@@ -7,7 +7,7 @@ import { palette } from '../palette'
 import { useShallow } from 'zustand/react/shallow'
 import { MapLabel } from './MapLabel'
 import type { Metrics } from '../simulation/api'
-import { defaultFeatures, featureById, features, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
+import { defaultFeatures, featureById, features, isMall, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
 import { currentRest, legVector, motionFloor, motionPosition } from '../simulation/motion'
 import { profileById } from '../simulation/mobility'
 import { useSimulator } from '../simulation/store'
@@ -336,7 +336,7 @@ export function RouteLayers({ floor, navigation, metrics, first, showLabels, sho
         {showLabels && <Anchors floor={floor} />}
       </>}
       {!navigation && metrics && <AnalysisMarkers floor={floor} metrics={metrics} />}
-      {showLabels && <><LiftTags floor={floor} /><RestTags floor={floor} /></>}
+      {showLabels && <>{isMall && <LiftTags floor={floor} />}<RestTags floor={floor} /></>}
       <Barriers floor={floor} />
       <Visitor floor={floor} show={navigation && !first} marker={showLabels} />
     </>
