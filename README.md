@@ -2,6 +2,36 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V5 building integration
+
+Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic GroundControl data. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
+
+### Import and edit
+
+1. In **From floor plan to accessible journey**, select **Import academic walkthrough**. It imports an editable copy with the Teaching lift marked estimated. You can export the original academic JSON from its catalog entry to get a complete format example.
+2. In the editor, choose a floor and upload a PNG, JPG or PDF. Select the PDF page before uploading. Rendering happens in the browser and stores the selected page as a raster reference. Mark two points and enter a known distance to calibrate that layer. The plan scale does not supply doorway width, ramp slope or turning clearance.
+3. Add or move landmarks on the reference or by entering coordinates. Choose entrances, destinations, elevator landings, or seats. Connect landmarks and enter measured widths, thresholds, door operation, surface, turning clearance, elevator cabin size, or step counts where applicable. A ramp’s slope is derived from the entered elevations and run. Mark estimated and unknown values explicitly.
+4. Save and open the building. The app validates the document, generates its graph and schematic 3D view, and warns about disconnected groups. In the walkthrough, change the Teaching lift measurement to **measured** using the fictional survey and compare Manual wheelchair with Powered wheelchair. Under the default presets, the shorter Teaching lift route is usable for the manual profile and the powered profile takes the Public lift.
+
+The version 1 document uses metres, zero-based consecutive floor IDs, a shared floor height, and plan coordinates centred in each floor footprint. Connections are undirected. Room footprints are optional rectangles. Reference plans are optional embedded PNG or JPEG images. JSON can also carry initial time-bounded fixture observations. The editor saves revisions and supports saving a separate copy. An old browser session must reload after another session saves a newer revision. Each building has separate evidence and persistent report storage. The old Grandview report database remains in its original location.
+
+The generic 3D view is a schematic generated from floor slabs, room footprints and paths. It does not reconstruct walls or infer measurements from images. Measured status records the author’s declaration. Accessibility conclusions depend on the quality of the supplied survey and evidence. The prototype uses a single local server, with no authenticated survey provenance or hosted multi-user deployment. OpenCV-assisted extraction is deferred.
+
+### V5 local preview
+
+In the V5 worktree, install the dependencies using [Run locally](#run-locally), then run the API and preview in separate terminals.
+
+```sh
+.venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8005
+```
+
+```sh
+npm run build
+GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8005 npm run preview -- --port 5178 --strictPort
+```
+
+Open [the V5 preview](http://127.0.0.1:5178/). Imported buildings are stored under `.groundcontrol/` by default. Use `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_REPORT_DB` to select different local files.
+
 ## V4.2 community reporting
 
 Open **Community reports → Cross-session demonstration and evidence checks**. With a fresh report database, use one session to plan Main entrance to Cinema with the manual wheelchair profile. Enable **Include community reports in navigation**. Open the second session from the walkthrough and submit a five-minute West elevator outage. The first session can see the report after a refresh and use the East elevator if available. Both sessions share the same local server and SQLite file. Manual submissions, including the walkthrough report, remain in that file. The walkthrough uses simulated infrastructure and self-reported source labels.
