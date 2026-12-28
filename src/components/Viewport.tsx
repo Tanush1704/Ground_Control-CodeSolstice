@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getHeatmap, type Metrics } from '../simulation/api'
 import type { CameraMode, Floor } from '../simulation/mall'
 import { nextCheckpoint } from '../simulation/checkpoints'
-import { positionOf } from '../simulation/mall'
+import { isMall, mall, positionOf } from '../simulation/mall'
 import { palette } from '../palette'
 import { currentRest } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
@@ -52,7 +52,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const liveText = loading ? 'Updating route' : { running: resting ? 'Rest in progress' : 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
     <>
-    <section className={'stage' + (overview ? '' : ' immersive')} aria-label="Mall viewport">
+    <section className={'stage' + (overview ? '' : ' immersive')} aria-label={isMall ? 'Mall viewport' : 'Building viewport'}>
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
           {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
@@ -67,7 +67,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
           <option value="overview">Overview</option><option value="follow">Third person</option><option value="first">First person</option>
         </select><ChevronDown size={14} /></label>}
         {overview && <><label><Layers3 size={15} /><select aria-label="Select floor" value={floor} onChange={event => setFloor(event.target.value === 'all' ? 'all' : Number(event.target.value) as Floor)}>
-          <option value="all">All floors</option><option value="0">Ground floor</option><option value="1">First floor</option>
+          <option value="all">All floors</option>{mall.floors.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
         </select><ChevronDown size={14} /></label>
         <button title="Toggle 3D and overhead views" onClick={toggleView}>{view === 'iso' ? <Box size={15} /> : <View size={15} />}{view === 'iso' ? '3D view' : 'Overhead'}</button></>}
       </div>
