@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Box, ChevronDown, CircleAlert, CircleCheck, Crosshair, Flag, Layers3, Loader, Minus, Pause, Play, Plus, Route, Scan, View, Video, Waypoints } from 'lucide-react'
+import { Armchair, Box, ChevronDown, CircleAlert, CircleCheck, Crosshair, Flag, Layers3, Loader, Minus, Pause, Play, Plus, Route, Scan, View, Video, Waypoints } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { getHeatmap, type Metrics } from '../simulation/api'
 import type { CameraMode, Floor } from '../simulation/mall'
+import { currentRest } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
 import { HeatmapLegend, HeatmapOverlay } from './Heatmap'
@@ -17,8 +18,9 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const [floor, setFloor] = useState<Floor>('all')
   const [view, setView] = useState<CameraView>('iso')
   const [command, setCommand] = useState<ViewCommand>({ action: 'reset', sequence: 0 })
-  const { status, proposed, loading } = useSimulator(useShallow(state => ({
-    status: state.status, proposed: Boolean(state.changes.proposed_ramp), loading: state.loading,
+  const { status, proposed, loading, resting, seating } = useSimulator(useShallow(state => ({
+    status: state.status, resting: Boolean(currentRest(state.motion)),
+    seating: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating, proposed: Boolean(state.changes.proposed_ramp), loading: state.loading,
   })))
   const camera = (action: ViewCommand['action']) => setCommand(previous => ({ action, sequence: previous.sequence + 1 }))
   useEffect(() => {
@@ -31,8 +33,8 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const overview = actualMode === 'overview'
   const sceneFloor = overview ? floor : 'building'
   const toggleView = () => setView(view === 'iso' ? 'top' : 'iso')
-  const StatusIcon = loading ? Loader : { running: Play, paused: Pause, ready: CircleCheck, arrived: Flag, blocked: CircleAlert }[status]
-  const liveText = loading ? 'Updating route' : { running: 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
+  const StatusIcon = loading ? Loader : { running: resting ? Armchair : Play, paused: Pause, ready: CircleCheck, arrived: Flag, blocked: CircleAlert }[status]
+  const liveText = loading ? 'Updating route' : { running: resting ? 'Rest in progress' : 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
     <section className={'stage' + (overview ? '' : ' immersive')} aria-label="Mall viewport">
       <div className="scene-surface">
@@ -64,6 +66,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
           <span><i className="legend-line conventional" />Conventional</span>
         </>}
         {!navigation && <span><i className="legend-line critical" />Critical link</span>}
+        {seating && <span><Armchair className="rest-legend-icon" size={13} />Rest area</span>}
         <span><CircleAlert size={13} />Blocked</span>
       </div>
       <div className="camera-tools">
