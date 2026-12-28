@@ -93,7 +93,8 @@ export function HeatmapLegend({ data, loading, error, retry }: { data: HeatmapRe
       {error && <small role="status">Heatmap unavailable. <button onClick={retry}>Retry heatmap</button></small>}
       <details>
         <summary>Classification criteria <ChevronDown size={12} /></summary>
-        <p>Counts show navigation points. Chartreuse marks reachable points. Dashed lavender marks a route{criteria ? ` at least ${criteria.detour_metres} m and ${criteria.detour_percent}% longer` : ' with a significant detour'} or a point that depends on one elevator or ramp.</p>
+        <p>Counts show navigation points. Chartreuse marks reachable points. Dashed lavender marks a route{criteria ? ` at least ${criteria.detour_metres} m and ${criteria.detour_percent}% longer` : ' with a significant detour'} or a point that depends on an elevator, ramp{data?.endurance_active ? ', or rest area' : ''}.</p>
+        {data?.endurance_active && <p>Reachability includes the walking limit and available seating that meets this profile’s rest requirements.</p>}
         <p>Coral marks unreachable points and blocked or unsuitable links. Grey marks pending or unverified measurements.</p>
       </details>
     </div>
