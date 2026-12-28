@@ -4,7 +4,7 @@ import { Group, InstancedMesh, MathUtils, Object3D, Shape as ThreeShape } from '
 import { palette } from '../palette'
 import { FloorFinish, MallSigns, Sign } from './MallFinishes'
 import { liftDoorOffset, makeFloor, type Shape } from '../simulation/geometry'
-import { floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
+import { defaultFeatures, floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
 import { motionFloor, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
@@ -101,7 +101,7 @@ export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed:
           {batches.map(([key, shapes]) => <Batch key={key} shapes={shapes} />)}
           {stone.map(shape => <FloorFinish key={shape.at.join(':')} shape={shape} />)}
           <MallSigns level={level} />
-          {level === 0 && <RampVisual ramp={ramps.washroom_ramp} />}
+          {level === 0 && <><RampVisual ramp={ramps.washroom_ramp} /><RestFurniture /></>}
           {level === 1 && proposed && <RampVisual ramp={ramps.proposed_ramp} handrails />}
           {floor === 'building' && level === 1 && <SoffitLights />}
         </group>
@@ -110,6 +110,33 @@ export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed:
       <LiftPlatforms floor={floor} />
     </>
   )
+}
+
+function RestFurniture() {
+  const changes = useSimulator(state => state.changes)
+  return <>{mall.restAreas.map(site => {
+    const marker = nodes[site.node]
+    const installed = defaultFeatures[site.feature]
+    const available = changes[site.feature] ?? installed
+    if (!installed && !available) return null
+    return <group key={site.feature} position={[marker.x + site.offset[0], 0, marker.z + site.offset[1]]}
+      rotation-y={site.rotation * Math.PI / 180}>
+      <Block at={[0, .012, 0]} size={[2.45, .022, 1.06]} color="#d7e1d4" />
+      {[-.19, -.063, .063, .19].map(z =>
+        <Block key={z} at={[0, .47, z]} size={[1.72, .055, .105]} color="#a77b57" />)}
+      {[-.68, .68].map(x => <group key={x}>
+        <Block at={[x, .225, 0]} size={[.075, .45, .42]} color={palette.ink} />
+        {site.back && <Block at={[x, .703, .203]} size={[.065, .49, .068]} color={palette.ink} />}
+        {site.armrests && <>
+          <Block at={[x, .56, -.115]} size={[.055, .18, .058]} color={palette.ink} />
+          <Block at={[x, .637, -.027]} size={[.078, .049, .36]} color={palette.ink} />
+        </>}
+      </group>)}
+      {site.back && [.69, .816].map(y =>
+        <Block key={y} at={[0, y, .22]} size={[1.72, .085, .056]} color="#b48961" />)}
+      {!available && <Block at={[0, .55, 0]} size={[1.48, .1, .28]} color={palette.coral} />}
+    </group>
+  })}</>
 }
 
 function RampVisual({ ramp, handrails = false }: { ramp: typeof ramps.washroom_ramp; handrails?: boolean }) {
