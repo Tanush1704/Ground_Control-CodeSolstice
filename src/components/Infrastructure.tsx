@@ -10,11 +10,11 @@ import { MobilitySettings } from './MobilitySettings'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
 
-const featureIcons = { elevator: ArrowDownUp, corridor: Route, ramp: TrendingUp, obstacle: Construction, proposed: Plus, rest: Armchair, proposed_rest: Armchair }
+const featureIcons = { elevator: ArrowDownUp, corridor: Route, ramp: TrendingUp, obstacle: Construction, proposed: Plus, rest: Armchair, proposed_rest: Armchair, door: DoorOpen }
 const featureStatus: Record<string, [string, string]> = {
   elevator: ['Online', 'Offline'], corridor: ['Open', 'Blocked'], ramp: ['Open', 'Closed'],
   obstacle: ['Clear', 'Obstructed'], proposed: ['Installed', 'Proposed'],
-  rest: ['Available', 'Unavailable'], proposed_rest: ['Installed', 'Proposed'],
+  rest: ['Available', 'Unavailable'], proposed_rest: ['Installed', 'Proposed'], door: ['Open', 'Closed'],
 }
 
 const isProposal = (type: string) => type === 'proposed' || type === 'proposed_rest'
@@ -26,7 +26,9 @@ function Control({ feature }: { feature: Feature }) {
   })))
   const Icon = featureIcons[feature.type as keyof typeof featureIcons] ?? Unplug
   const state = featureStatus[feature.type][available ? 0 : 1]
-  const action = available ? feature.type === 'obstacle' ? 'Obstruct' : isProposal(feature.type) ? 'Remove' : 'Disable' : isProposal(feature.type) ? 'Add' : 'Restore'
+  const action = feature.type === 'door' ? (available ? 'Close' : 'Open')
+    : available ? feature.type === 'obstacle' ? 'Obstruct' : isProposal(feature.type) ? 'Remove' : 'Disable'
+      : isProposal(feature.type) ? 'Add' : 'Restore'
   return (
     <button
       type="button"
@@ -53,8 +55,14 @@ export function InfrastructureControls() {
           {expanded ? 'Fewer controls' : 'More controls'}{active > 0 && <span className="changed-count">{active}</span>}<ChevronDown size={15} />
         </button>
       </div>
-      {expanded && <div className="additional-controls" id="additional-controls">
-        {features.filter(feature => feature.type !== 'elevator' && !isRestArea(feature.type)).map(feature => <Control key={feature.id} feature={feature} />)}
+      {expanded && <div id="additional-controls">
+        <div className="additional-controls">{features.filter(feature => feature.type !== 'elevator' && feature.type !== 'door' && !isRestArea(feature.type))
+          .map(feature => <Control key={feature.id} feature={feature} />)}</div>
+        <details className="mobility-disclosure door-controls">
+          <summary><DoorOpen size={15} /> Doorways and entrances <ChevronDown size={14} /></summary>
+          <div className="additional-controls">{features.filter(feature => feature.type === 'door')
+            .map(feature => <Control key={feature.id} feature={feature} />)}</div>
+        </details>
       </div>}
       {(endurance || expanded) && <div className="additional-controls rest-controls" aria-label="Resting areas" role="group">
         <span><Armchair size={15} /> Resting areas</span>
