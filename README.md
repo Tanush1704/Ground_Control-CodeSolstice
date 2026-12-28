@@ -4,7 +4,7 @@ GroundControl is an interactive indoor accessibility digital twin. The MVP model
 
 ## V3 local review
 
-V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. V3.3 adds walking endurance, rest-aware routing, and bench availability. The local `v3.1.0` and `v3.2.0` tags preserve the previous milestones.
+V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. V3.3 adds walking endurance, rest-aware routing, and bench availability. V3.4 adds proactive failure checks, live recovery, and a strategy benchmark. Tags `v3.1.0`, `v3.2.0`, `v3.3.0`, and `v3.4.0` preserve the V3 milestones. V3 uses its own frontend project and API service.
 
 Install the project dependencies as described below. Use a terminal for the API.
 
@@ -39,6 +39,19 @@ The six presets cover manual wheelchair, powered wheelchair, mobility scooter, o
 Under **Customize profile → Walking and rest**, set a maximum continuous distance, walking speed, rest duration, and seating requirements. The limit is optional. **Prefer routes with seating** favours verified routes with suitable seats nearby, even when no rest is necessary. Preferred routes weigh movement, walking preferences, and scheduled rest time. Infrastructure analysis measures the shortest physically verified trips, including any required detours to seating.
 
 A planned seat visit resets walking distance after its timed rest finishes. Walking distance carries forward during route reassessment, including any necessary clearance of the current segment. An elevator ride adds time and preserves the existing walking distance. The journey estimate uses modeled route length and entered pace, a fixed elevator allowance, and scheduled rests. Playback is accelerated. The visitor pauses at the marked bench approach. Rest availability and seat features are synthetic, and the model omits queueing, elevator wait times, fatigue variation, and seat transfers.
+
+## What if something goes wrong?
+
+1. In the planner, select **What if something goes wrong?**. This loads the Main entrance → Market trip for a manual wheelchair profile with a **28 m** continuous movement limit and the east bench installed.
+2. The shortest feasible route is **40.3 m** and depends on the east bench. The **41.3 m** resilient route plans a stop at Garden seating. In **Journey resilience**, expand Garden seating to preview its fallback from the approach. The east bench can still be reached within the visitor’s remaining distance.
+3. Select **Walk to Garden seating**, then **Close Garden seating** once playback pauses. The navigator keeps the original route visible in coral, highlights the recovery route, and reports the **3.1 m** extra remaining travel. Try closing the main entrance after leaving it. The visitor keeps the active route when the closure does not affect it.
+4. Open **View benchmark** to run the ten simulated disruptions. Expand **Scenario results and assumptions** for outcomes by strategy. Numbers are computed on demand from the current code and the fixed scenarios.
+
+**Shortest feasible route** ranks by distance. **Lowest physical effort** uses a synthetic cost based on movement distance, stair use, ramp rise, manual doors and turns. **Most resilient route** ranks by dependencies with unavailable recoveries, failed checkpoint checks, worst additional recovery distance, effort, and distance. **Balanced recommendation** weights those trade-offs alongside profile preferences and rest duration. All four interactive choices use the same hard constraints.
+
+Each represented doorway can close independently of a ramp or corridor that leads to it. Rest availability affects the ability to reset the walking counter at a bench. The planner tests one failure at a time at departure and before each first or repeated use of a fixture. It retains arrival direction and walking distance since the last completed rest. Recovery from inside a segment prefers continuing to the next safe waypoint when feasible. Mid-segment turning requires surveyed clearance on a level passage. An occupied lift clears to the nearer landing. The simulator keeps the visitor at the current position when it cannot verify a safe recovery.
+
+The resilience search compares up to 12 distinct candidates from distance, effort, and profile ranking, plus paths that avoid a candidate dependency. It checks modeled waypoints and individual failures. The synthetic effort cost is a comparison tool rather than clinical effort. The benchmark counts unique constraint violations in the travelled prefix and proposed recovery, and marks any unsuccessful journey as stranded. Recovery distances average successes. Compute time includes initial planning and recovery, excluding validation and network time. Results are specific to the fixed synthetic scenarios.
 
 ## Get the code
 
@@ -122,6 +135,8 @@ The comparison shows original and current reachability, the change in percentage
 | `data/mobility-presets.json` | Shared functional defaults and visitor presentation settings |
 | `server/personalized.py` | Directional maneuver checks, verified path ranking, and structured routing decisions |
 | `server/endurance.py` | Walking-distance state, suitable rest actions, and Pareto search within verified routes |
+| `server/resilience.py` | Dependency sampling, strategy ranking, and verified recovery prefixes |
+| `server/benchmark.py` | Fixed disruption scenarios and measured outcomes for four strategies |
 | `server/routing.py` | NetworkX graph, Dijkstra and A* routes, dependency tests, heatmap classification, and before-and-after analysis |
 | `server/main.py` | FastAPI route, analysis, heatmap, profile comparison, and health endpoints |
 | `src/simulation/` | Scenario requests, shared coordinates, procedural geometry, Zustand state, motion, and visitor guidance |
