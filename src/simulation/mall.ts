@@ -10,7 +10,7 @@ export type SceneFloor = Floor | 'building'
 export type CameraMode = 'overview' | 'follow' | 'first'
 export const showsFloor = (floor: SceneFloor, level: number) => typeof floor !== 'number' || floor === level
 export type Position = [number, number, number]
-export type MallNode = { id: string; floor: number; x: number; z: number; label?: string; kind?: string; destination?: boolean; elevation?: number; turnClearance?: number }
+export type MallNode = { id: string; floor: number; x: number; z: number; label?: string; wayfinding?: string; kind?: string; destination?: boolean; elevation?: number; turnClearance?: number }
 export type Feature = { id: string; label: string; type: string; available: boolean }
 export type Room = { id: string; floor: number; x: number; z: number; width: number; depth: number; door: number; entry?: string; theme: string; color: string; opening: { type: string; clearWidth: number; threshold: number } }
 export type Leg = { from: string; to: string; distance: number; feature: string | null; elevator: string | null; stairs: boolean; walking_distance?: number; gate?: string | null; boarding?: string | null }
