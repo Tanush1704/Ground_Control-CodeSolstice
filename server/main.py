@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -10,10 +10,11 @@ from .resilience import Strategy
 from .recovery import RecoveryInput, Reports, recover
 from .accessibility import Mobility, PRESETS, Preset
 from .benchmark import benchmark
+from .building_api import building_scope, router as building_router
 from .checkpoint_benchmark import checkpoint_benchmark
 from .evidence import EvidenceSnapshot, SimulationEvidence
 from .evidence_benchmark import evidence_benchmark
-from .mall_graph import FEATURES, GRAPH, NODES, SCANNER_LANDMARKS
+from .mall_graph import building
 from .report_api import report_repository, router as report_router
 from .reports import ReportStoreUnavailable, report_evidence
 from .routing import analysis, heatmap, route_pair
@@ -23,11 +24,12 @@ app = FastAPI(title="GroundControl Simulation API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Content-Type", "X-GroundControl-Building", "X-GroundControl-Building-Revision"],
 )
 
 app.include_router(report_router)
+app.include_router(building_router)
 
 
 @app.exception_handler(ReportStoreUnavailable)
@@ -67,33 +69,39 @@ class CompareRequest(RouteRequest):
 
 def routing_profile(profile: Mobility | Preset, *, use_saved_reports: bool = False):
     # Keep the original V2 path for existing calls. Stored evidence uses functional presets.
-    if isinstance(profile, Mobility) or not use_saved_reports and profile in {"wheelchair", "elderly", "pedestrian"}:
+    if isinstance(profile, Mobility) or building().id == "mall" and not use_saved_reports and profile in {"wheelchair", "elderly", "pedestrian"}:
         return profile
     return PRESETS[profile]
 
 
 def validate_scenario(scenario: Scenario, *nodes: str) -> None:
-    unknown_nodes = set((scenario.start, *nodes)) - NODES.keys()
+    unknown_nodes = set((scenario.start, *nodes)) - building().nodes.keys()
     if unknown_nodes:
-        raise HTTPException(status_code=422, detail=f"Unknown mall node: {', '.join(sorted(unknown_nodes))}")
-    if scenario.changes.keys() - FEATURES.keys():
+        raise HTTPException(status_code=422, detail=f"Unknown building node: {', '.join(sorted(unknown_nodes))}")
+    if scenario.changes.keys() - building().features.keys():
         raise HTTPException(status_code=422, detail="Unknown infrastructure feature")
 
 
 def resolve_simulation(data: SimulationEvidence | None, *, use_saved_reports: bool = False) -> EvidenceSnapshot | None:
     if data is not None:
-        if data.monitored - FEATURES.keys() or any(report.feature_id not in data.monitored for report in data.observations):
+        if data.monitored - building().features.keys() or any(report.feature_id not in data.monitored for report in data.observations):
             raise HTTPException(status_code=422, detail="Evidence must reference monitored mall features")
         for report in data.observations:
-            if report.scanner and report.feature_id not in SCANNER_LANDMARKS.get(report.scanner.landmark_id, []):
+            if report.scanner and report.feature_id not in building().report_landmarks.get(report.scanner.landmark_id, []):
                 raise HTTPException(422, "A scanner report must match its confirmed infrastructure landmark")
+    baseline = getattr(building(), "observations", ())
+    if not use_saved_reports and not baseline:
+        return EvidenceSnapshot.resolve(data) if data is not None else None
+    instant = data.as_of if data else datetime.now(UTC)
+    monitored = set(data.monitored if data else ()) | {obs.feature_id for obs in baseline}
+    baseline = tuple(obs.model_copy(update={"source": f"Building survey · {obs.source}"}) for obs in baseline)
+    observations = (*baseline, *(data.observations if data else ()))
     if use_saved_reports:
-        return report_evidence(report_repository(), as_of=data.as_of if data else datetime.now(UTC),
-                               monitored=data.monitored if data else (), observations=data.observations if data else ())
-    return EvidenceSnapshot.resolve(data) if data is not None else None
+        return report_evidence(report_repository(), as_of=instant, monitored=monitored, observations=observations)
+    return EvidenceSnapshot.from_observations(instant, monitored, observations)
 
 
-@app.post("/api/evidence")
+@app.post("/api/evidence", dependencies=[Depends(building_scope)])
 def simulate_evidence(data: SimulationEvidence, use_saved_reports: bool = False):
     return resolve_simulation(data, use_saved_reports=use_saved_reports).payload()
 
@@ -103,10 +111,10 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/api/routes")
+@app.post("/api/routes", dependencies=[Depends(building_scope)])
 def routes(payload: RouteRequest):
     validate_scenario(payload, payload.end)
-    if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
+    if payload.previous is not None and not building().graph.has_edge(payload.previous, payload.start):
         raise HTTPException(status_code=422, detail="The incoming connection must meet the start node")
     evidence = resolve_simulation(payload.evidence, use_saved_reports=payload.use_saved_reports)
     profile = routing_profile(payload.profile, use_saved_reports=payload.use_saved_reports)
@@ -116,7 +124,7 @@ def routes(payload: RouteRequest):
     return route_pair(payload.start, payload.end, profile, payload.changes, payload.previous, payload.walked, evidence)
 
 
-@app.post("/api/fallbacks")
+@app.post("/api/fallbacks", dependencies=[Depends(building_scope)])
 def fallbacks(payload: FallbackRequest):
     validate_scenario(payload, payload.end, *payload.nodes)
     if payload.nodes[0] != payload.start or payload.nodes[-1] != payload.end:
@@ -130,17 +138,17 @@ def fallbacks(payload: FallbackRequest):
                             payload.reports.restrictions(payload.start, payload.previous))
 
 
-@app.post("/api/recovery")
+@app.post("/api/recovery", dependencies=[Depends(building_scope)])
 def recovery(payload: RecoveryRequest):
     validate_scenario(payload, payload.end)
-    if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
+    if payload.previous is not None and not building().graph.has_edge(payload.previous, payload.start):
         raise HTTPException(422, "The confirmed incoming connection must meet the landmark")
     evidence = resolve_simulation(payload.evidence, use_saved_reports=payload.use_saved_reports)
     return recover(payload, payload.profile, payload.start, payload.end, payload.previous, payload.walked,
                    payload.changes, evidence, payload.strategy or "balanced", payload.reports)
 
 
-@app.post("/api/analysis")
+@app.post("/api/analysis", dependencies=[Depends(building_scope)])
 def evaluate(payload: Scenario):
     validate_scenario(payload)
     profile = routing_profile(payload.profile, use_saved_reports=payload.use_saved_reports)
@@ -148,7 +156,7 @@ def evaluate(payload: Scenario):
     return analysis(payload.start, profile, payload.changes, evidence)
 
 
-@app.post("/api/heatmap")
+@app.post("/api/heatmap", dependencies=[Depends(building_scope)])
 def evaluate_heatmap(payload: Scenario):
     validate_scenario(payload)
     profile = routing_profile(payload.profile, use_saved_reports=payload.use_saved_reports)
@@ -156,7 +164,7 @@ def evaluate_heatmap(payload: Scenario):
     return heatmap(payload.start, profile, payload.changes, evidence)
 
 
-@app.post("/api/compare")
+@app.post("/api/compare", dependencies=[Depends(building_scope)])
 def compare(payload: CompareRequest):
     validate_scenario(payload, payload.end)
     evidence = resolve_simulation(payload.evidence, use_saved_reports=payload.use_saved_reports)
