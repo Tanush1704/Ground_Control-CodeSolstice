@@ -4,7 +4,7 @@ GroundControl is an interactive indoor accessibility digital twin. The MVP model
 
 ## V3 local review
 
-V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. The local `v3.1.0` tag preserves Phase 1.
+V3.1 updates the visual identity and procedural mall. V3.2 adds editable mobility presets, personalized routing, and side-by-side trip comparisons over the existing mall graph. V3.3 adds walking endurance, rest-aware routing, and bench availability. The local `v3.1.0` and `v3.2.0` tags preserve the previous milestones.
 
 Install the project dependencies as described below. Use a terminal for the API.
 
@@ -28,6 +28,17 @@ Open [GroundControl V3](http://127.0.0.1:5174/). Choose **First person** in the 
 3. Select **Show route**, **Play route**, or **Show heatmap** on either result to inspect it in the mall. Expand **Excluded infrastructure** to review the engine's decisions. Add the **Lounge ramp** to compare its impact for both profiles. Open **Infrastructure Analysis** for the selected profile's detailed detours, link dependencies, and changes in reachability.
 
 The six presets cover manual wheelchair, powered wheelchair, mobility scooter, older adult, crutches, and pedestrian. Set dimensions in metres and slope in percent. Physical requirements determine which paths are eligible. Preferences add a ranking cost to verified paths. The browser stores edited presets on the current device. It sends only the active functional settings and scenario to the local calculation API, which does not persist them. **Load demo** uses the original manual wheelchair settings for the walkthrough and preserves saved edits.
+
+## Walking endurance demo
+
+1. Select **Try walking endurance** in the route planner. An older visitor with a **16 m** continuous walking limit travels from the main entrance to Garden café. The **18.6 m** conventional route exceeds that limit. The **24.5 m** verified route includes a **45 s** rest at the west concourse bench.
+2. Start the simulation and use **First person** to see the rest approach and countdown. Disable the west bench under **Resting areas** to reassess the route from the visitor’s current position. Restore the bench to run the trip again.
+3. Select **Compare profiles** to compare journey time, rests, reachability, and heatmaps with a pedestrian on the same trip.
+4. Add the **East concourse bench** in **Infrastructure Analysis**. From the demo origin, reachability rises from **3 of 11** to **6 of 11** for the endurance-limited visitor. Select **East exit** in the route planner to inspect the itinerary through all three seating areas.
+
+Under **Customize profile → Walking and rest**, set a maximum continuous distance, walking speed, rest duration, and seating requirements. The limit is optional. **Prefer routes with seating** favours verified routes with suitable seats nearby, even when no rest is necessary. Preferred routes weigh movement, walking preferences, and scheduled rest time. Infrastructure analysis measures the shortest physically verified trips, including any required detours to seating.
+
+A planned seat visit resets walking distance after its timed rest finishes. Walking distance carries forward during route reassessment, including any necessary clearance of the current segment. An elevator ride adds time and preserves the existing walking distance. The journey estimate uses modeled route length and entered pace, a fixed elevator allowance, and scheduled rests. Playback is accelerated. The visitor pauses at the marked bench approach. Rest availability and seat features are synthetic, and the model omits queueing, elevator wait times, fatigue variation, and seat transfers.
 
 ## Get the code
 
@@ -110,6 +121,7 @@ The comparison shows original and current reachability, the change in percentage
 | `data/mall.json` | Shared source for floors, rooms, route nodes, synthetic measurements, infrastructure features, and the preset demo |
 | `data/mobility-presets.json` | Shared functional defaults and visitor presentation settings |
 | `server/personalized.py` | Directional maneuver checks, verified path ranking, and structured routing decisions |
+| `server/endurance.py` | Walking-distance state, suitable rest actions, and Pareto search within verified routes |
 | `server/routing.py` | NetworkX graph, Dijkstra and A* routes, dependency tests, heatmap classification, and before-and-after analysis |
 | `server/main.py` | FastAPI route, analysis, heatmap, profile comparison, and health endpoints |
 | `src/simulation/` | Scenario requests, shared coordinates, procedural geometry, Zustand state, motion, and visitor guidance |
