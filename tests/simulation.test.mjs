@@ -9,7 +9,7 @@ const vite = await createServer({
 })
 after(() => vite.close())
 
-const { advance, atNode, handoff, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
+const { advance, atNode, currentRest, handoff, restProgress, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
 const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
 const { nextInstruction } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
@@ -118,4 +118,39 @@ test('out-of-service lift doors stay closed at the landing but clear an occupied
   assert.deepEqual(liftDoorOffset(0, -1.32, true, false, true), { displacement: 1.18, immediate: true })
   assert.equal(liftDoorOffset(0, -1.32, false, true, false).displacement, .41)
   assert.equal(liftDoorOffset(1.2, -1.32, true, true, false).displacement, .41)
+})
+
+test('walking stops at a scheduled bench until the full rest is taken', () => {
+  const first = { ...corridor, walking_distance: 4 }
+  const second = { ...corridor, from: corridor.to, to: corridor.from, walking_distance: 4 }
+  const stop = { index: 1, seconds: 25, node: first.to, feature: 'west_bench' }
+  const journey = {
+    ...atNode(first.from),
+    legs: [first, second].map(edge => ({ edge, from: 0, to: 1 })),
+    rests: [stop],
+    walked: 1,
+  }
+  const bench = advance(journey, 10, {})
+  assert.equal(bench.walked, 5)
+  assert.equal(bench.index, 1)
+  assert.deepEqual(currentRest(bench), stop)
+  assert.equal(nextInstruction(bench, second.to).icon, 'rest')
+  assert.equal(advance(bench, 100, {}).index, 1)
+  const partial = restProgress(bench, 24, {})
+  assert.equal(partial.walked, 5)
+  assert.equal(restProgress(partial, 10, { west_bench: false }).walked, 5)
+  const rested = restProgress(partial, 1, {})
+  assert.equal(rested.walked, 0)
+  assert.equal(currentRest(rested), undefined)
+  assert.equal(advance(rested, 100, {}).walked, 4)
+})
+
+test('partial walking and reroute egress count actual distance, while lift travel adds zero', () => {
+  const onFoot = { ...corridor, walking_distance: 4 }
+  const moving = advance({ ...onEdge(onFoot, 0), walked: 1 }, 1.25, {})
+  const clearance = handoff(moving, { west_corridor: false })
+  assert.equal(moving.walked, 2.25)
+  const cleared = advance({ ...moving, index: 0, progress: 0, legs: [clearance.prefix] }, 100, { west_corridor: false })
+  assert.equal(cleared.walked, 3.5)
+  assert.equal(advance({ ...onEdge(elevator, 0), walked: 3.5 }, 10, {}).walked, 3.5)
 })
