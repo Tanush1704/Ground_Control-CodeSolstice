@@ -8,7 +8,7 @@ import { useCommunitySubmission } from '../simulation/useCommunitySubmission'
 import type { createScanner } from '../scanner/engine'
 import { landmarkLabel } from '../simulation/checkpoints'
 import type { ScanDisruption, ScanInput } from '../simulation/evidence'
-import { featureById } from '../simulation/mall'
+import { featureById, isMall } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
 import { ScannerEvaluation } from './ScannerEvaluation'
 
@@ -254,7 +254,7 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
         <h2 ref={heading} id="scanner-title" tabIndex={-1}>{demo ? 'See it. Report it. Reroute.' : 'Accessibility scanner'}</h2></div>
       <button className="resilience-button" aria-label="Close scanner" onClick={close}><X size={17} /></button>
     </div>
-    <p>Scan a notice or a possible obstruction in the simulated mall. Images and detected text stay in this browser. The simulator receives only a report you confirm.</p>
+    <p>Scan a notice or a possible obstruction for the active building. Images and detected text stay in this browser. The simulator receives only a report you confirm.</p>
     {demo && <div className="scanner-demo">
       <p>{!demoReported ? 'Scan the West elevator sample. Review the detected text, then confirm the outage at the ground-floor West elevator lobby.'
         : eastRoute ? 'The confirmed West elevator disruption changed the route. The East elevator has a separate current simulated inspection.'
