@@ -7,7 +7,8 @@ from typing import Literal
 import networkx as nx
 
 from .accessibility import Mobility
-from .mall_graph import DEFAULTS, DESTINATIONS, FEATURES, GRAPH, NODES, closed_feature, encode_route, straight_line
+from .evidence import EvidenceSnapshot
+from .mall_graph import DESTINATIONS, FEATURES, GRAPH, NODES, closed_feature, encode_route, feature_available, straight_line
 from .personalized import PersonalRouter
 
 Profile = Literal["pedestrian", "wheelchair", "elderly"]
@@ -64,10 +65,10 @@ def route(start: str, end: str, profile: Profile | None, changes: dict[str, bool
     return encode_route(path)
 
 
-def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str, bool], previous: str | None = None, walked: float = 0) -> dict:
+def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str, bool], previous: str | None = None, walked: float = 0, evidence: EvidenceSnapshot | None = None) -> dict:
     conventional = route(start, end, None, changes)
     if isinstance(profile, Mobility):
-        planner = PersonalRouter(profile, changes)
+        planner = PersonalRouter(profile, changes, evidence)
         accessible = planner.choose(start, end, previous, walked)
         reasons = planner.decisions_on(conventional["nodes"], previous) if conventional else []
         if endurance := planner.endurance_decision(conventional, walked):
@@ -75,6 +76,7 @@ def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str,
         reasons += planner.exclusions(start, previous, walked)
         return {
             "conventional": conventional, "accessible": accessible,
+            **({"uncertain_alternative": planner.uncertain_alternative(start, end, previous, walked, accessible)} if evidence else {}),
             "explanation": planner.explanation(accessible, conventional, start, end, previous, walked),
             "exclusions": [item.payload() for item in dict.fromkeys(reasons)],
         }
@@ -99,19 +101,20 @@ def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str,
     return {"conventional": conventional, "accessible": accessible, "explanation": explanation}
 
 
-def distances(start: str, profile: RoutingProfile | None, changes: dict[str, bool]) -> dict[str, float]:
-    reached = (PersonalRouter(profile, changes).reachable_distances(start) if isinstance(profile, Mobility)
+def distances(start: str, profile: RoutingProfile | None, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> dict[str, float]:
+    reached = (PersonalRouter(profile, changes, evidence).reachable_distances(start) if isinstance(profile, Mobility)
                else nx.single_source_dijkstra_path_length(filtered_graph(profile, changes), start, weight="distance"))
     return {target: reached[target] for target in DESTINATIONS if target in reached and target != start}
 
 
-def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float]) -> list[dict]:
+def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float], evidence: EvidenceSnapshot | None = None) -> list[dict]:
     impacts = []
     for id_, feature in FEATURES.items():
         if feature["type"] == "door" and not isinstance(profile, Mobility):
             continue
-        available = changes.get(id_, DEFAULTS[id_])
-        alternate = distances(start, profile, changes | {id_: not available})
+        state = evidence.state(id_) if evidence else None
+        available = feature_available(id_, changes, evidence)
+        alternate = current if state is not None and state != "verified" else distances(start, profile, changes | {id_: not available}, evidence)
         good, bad = (current, alternate) if available else (alternate, current)
         lost = [target for target in good if target not in bad]
         detours = {target: bad[target] - length for target, length in good.items() if target in bad and bad[target] - length > .01}
@@ -120,6 +123,7 @@ def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool
             "label": feature["label"],
             "type": feature["type"],
             "available": available,
+            **({"evidence_state": state.value} if state is not None else {}),
             "lost": lost,
             "detours": len(detours),
             "average_detour": round(mean(detours.values()), 1) if detours else 0,
@@ -127,12 +131,12 @@ def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool
     return impacts
 
 
-def metrics(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float]) -> dict:
+def metrics(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float], evidence: EvidenceSnapshot | None = None) -> dict:
     conventional = distances(start, None, changes)
     targets = [target for target in DESTINATIONS if target != start]
     inaccessible = [target for target in targets if target not in current]
     gaps = [length - conventional[target] for target, length in current.items() if target in conventional]
-    impacts = feature_impacts(start, profile, changes, current)
+    impacts = feature_impacts(start, profile, changes, current, evidence)
     return {
         "total": len(targets),
         "reachable": len(current),
@@ -145,11 +149,11 @@ def metrics(start: str, profile: RoutingProfile, changes: dict[str, bool], curre
     }
 
 
-def analysis(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> dict:
-    before = distances(start, profile, {})
-    after = distances(start, profile, changes)
-    baseline = metrics(start, profile, {}, before)
-    current = metrics(start, profile, changes, after)
+def analysis(start: str, profile: RoutingProfile, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> dict:
+    before = distances(start, profile, {}, evidence)
+    after = distances(start, profile, changes, evidence) if changes else before
+    baseline = metrics(start, profile, {}, before, evidence)
+    current = metrics(start, profile, changes, after, evidence) if changes else baseline
     shared = after.keys() & before.keys()
     difference = len(after) - len(before)
     before_average = baseline["average_distance"]
@@ -173,15 +177,15 @@ HEATMAP_DETOUR_METRES = 5
 HEATMAP_DETOUR_PERCENT = 25
 
 
-def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> dict:
+def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> dict:
     if isinstance(profile, Mobility):
-        planner = PersonalRouter(profile, changes)
+        planner = PersonalRouter(profile, changes, evidence)
         reached = planner.reachable_distances(start)
         possible = planner.reachable_nodes(start, unknown=True)
         reachable_links = planner.links_from(start)
         possible_links = planner.links_from(start, unknown=True)
         def reached_if(toggled: dict[str, bool]) -> set[str]:
-            return set(PersonalRouter(profile, toggled).reachable_distances(start))
+            return set(PersonalRouter(profile, toggled, evidence).reachable_distances(start))
     else:
         accessible = filtered_graph(profile, changes)
         reached = nx.single_source_dijkstra_path_length(accessible, start, weight="distance")
@@ -196,7 +200,7 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> di
     if isinstance(profile, Mobility) and profile.endurance.max_distance is not None:
         dependencies.update({"rest", "proposed_rest"})
     for id_, feature in FEATURES.items():
-        if feature["type"] in dependencies and changes.get(id_, DEFAULTS[id_]):
+        if feature["type"] in dependencies and feature_available(id_, changes, evidence):
             dependent.update(reached.keys() - reached_if(changes | {id_: False}))
 
     categories = {}
@@ -222,6 +226,7 @@ def heatmap(start: str, profile: RoutingProfile, changes: dict[str, bool]) -> di
 
     return {
         "nodes": categories,
+        **({"evidence_active": True} if evidence else {}),
         "links": links,
         "endurance_active": isinstance(profile, Mobility) and profile.endurance.max_distance is not None,
         "criteria": {
