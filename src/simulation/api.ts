@@ -1,5 +1,6 @@
 import type { Mobility } from './mobility'
 import type { Changes, RoutePair } from './mall'
+import type { Assessment, Segment, Strategy } from './resilience'
 
 export type FeatureImpact = {
   id: string
@@ -35,6 +36,20 @@ export type AnalysisResult = {
 
 export type Scenario = { start: string; profile: Mobility; changes: Changes }
 
+type BenchmarkMetrics = {
+  violations: number; recovery_m: number | null; additional_m: number | null; planning_ms: number
+}
+export type BenchmarkResult = {
+  scenarios: string[]
+  strategies: (BenchmarkMetrics & { id: string; label: string; recovered: number; stranded: number })[]
+  runs: (BenchmarkMetrics & { scenario: string; strategy: string; recovered: boolean })[]
+}
+export async function getBenchmark(signal: AbortSignal): Promise<BenchmarkResult> {
+  const response = await fetch(apiOrigin + '/api/benchmark', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) })
+  if (!response.ok) throw new Error('Benchmark unavailable')
+  return response.json()
+}
+
 const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 
 async function post<T>(resource: string, data: object, signal?: AbortSignal): Promise<T> {
@@ -48,7 +63,10 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal): Pr
   return response.json()
 }
 
-export const getRoutes = (data: Scenario & { end: string; previous?: string; walked?: number }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
+type JourneyRequest = Scenario & { end: string; previous?: string; walked?: number; strategy?: Strategy }
+export const getRoutes = (data: JourneyRequest & { segment?: Segment }, signal?: AbortSignal) => post<RoutePair>('routes', data, signal)
+export const getFallbacks = (data: JourneyRequest & { nodes: string[]; rests: Record<number, string> }, signal?: AbortSignal) =>
+  post<Assessment | null>('fallbacks', data, signal)
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
 
@@ -62,5 +80,5 @@ export type HeatmapResult = {
 export const getHeatmap = (data: Scenario, signal?: AbortSignal) => post<HeatmapResult>('heatmap', data, signal)
 
 export type Comparison = { routes: RoutePair; analysis: AnalysisResult; heatmap: HeatmapResult }
-export const getComparison = (data: Scenario & { end: string; alternative: Mobility }, signal?: AbortSignal) =>
+export const getComparison = (data: Scenario & { end: string; alternative: Mobility; strategy: Strategy }, signal?: AbortSignal) =>
   post<[Comparison, Comparison]>('compare', data, signal)
