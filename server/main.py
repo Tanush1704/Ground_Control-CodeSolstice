@@ -25,6 +25,7 @@ class Scenario(BaseModel):
 class RouteRequest(Scenario):
     end: str
     previous: str | None = None
+    walked: float = Field(default=0, ge=0, le=10000, allow_inf_nan=False)
 
 
 class CompareRequest(RouteRequest):
@@ -54,7 +55,7 @@ def routes(payload: RouteRequest):
     validate_scenario(payload, payload.end)
     if payload.previous is not None and not GRAPH.has_edge(payload.previous, payload.start):
         raise HTTPException(status_code=422, detail="The incoming connection must meet the start node")
-    return route_pair(payload.start, payload.end, routing_profile(payload.profile), payload.changes, payload.previous)
+    return route_pair(payload.start, payload.end, routing_profile(payload.profile), payload.changes, payload.previous, payload.walked)
 
 
 @app.post("/api/analysis")
