@@ -1,6 +1,7 @@
 """Runtime settings shared by the hosted and local API."""
 
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
 
@@ -21,3 +22,11 @@ def allowed_origins(value: str | None = None) -> list[str]:
         ):
             raise ValueError("GROUNDCONTROL_CORS_ORIGINS must contain exact http(s) origins")
     return list(origins)
+
+
+
+def report_database_path() -> Path:
+    override = os.environ.get("GROUNDCONTROL_REPORT_DB")
+    if override:
+        return Path(override).expanduser()
+    return Path(__file__).resolve().parents[1] / ".groundcontrol" / "reports.sqlite3"
