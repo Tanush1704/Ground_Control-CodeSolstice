@@ -1,9 +1,17 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .routing import FEATURES, NODES, Profile, analysis, heatmap, route_pair
+from .settings import allowed_origins
 
 app = FastAPI(title="GroundControl Simulation API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins(),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 
 class Scenario(BaseModel):
