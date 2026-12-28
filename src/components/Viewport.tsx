@@ -18,8 +18,8 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const [floor, setFloor] = useState<Floor>('all')
   const [view, setView] = useState<CameraView>('iso')
   const [command, setCommand] = useState<ViewCommand>({ action: 'reset', sequence: 0 })
-  const { status, proposed, loading, resting, seating } = useSimulator(useShallow(state => ({
-    status: state.status, resting: Boolean(currentRest(state.motion)),
+  const { status, proposed, loading, resting, seating, disrupted, preview } = useSimulator(useShallow(state => ({
+    disrupted: Boolean(state.disruption), preview: Boolean(state.preview), status: state.status, resting: Boolean(currentRest(state.motion)),
     seating: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating, proposed: Boolean(state.changes.proposed_ramp), loading: state.loading,
   })))
   const camera = (action: ViewCommand['action']) => setCommand(previous => ({ action, sequence: previous.sequence + 1 }))
@@ -64,8 +64,10 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
         {navigation && showRoutes && <>
           <span><i className="legend-line accessible" />Accessible</span>
           <span><i className="legend-line conventional" />Conventional</span>
+          {disrupted && <span><i className="legend-line before-disruption" />Original route</span>}
         </>}
         {!navigation && <span><i className="legend-line critical" />Critical link</span>}
+        {preview && <span><i className="legend-line conventional" />Fallback preview</span>}
         {seating && <span><Armchair className="rest-legend-icon" size={13} />Rest area</span>}
         <span><CircleAlert size={13} />Blocked</span>
       </div>
