@@ -19,6 +19,13 @@ TURN_ANGLE = 30
 
 
 @dataclass(frozen=True)
+class Restrictions:
+    blocked_links: frozenset[frozenset[str]] = frozenset()
+    blocked_turns: frozenset[tuple[str, str, str]] = frozenset()
+    unknown_heading: str | None = None
+
+
+@dataclass(frozen=True)
 class Decision:
     name: str
     code: str
@@ -76,7 +83,9 @@ def metres(value: float) -> str:
 
 
 class PersonalRouter:
-    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None):
+    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None,
+                 restrictions: Restrictions = Restrictions()):
+        self.restrictions = restrictions
         self.profile = profile
         self.changes = changes
         self.evidence = evidence
@@ -100,8 +109,8 @@ class PersonalRouter:
                 boarding_reason = self.boarding_decision(node, following)
                 if boarding_reason:
                     self.boarding_reasons[(node, following)] = boarding_reason
-                turn_reason = self.turn_decision(previous, node, following) if previous else None
-                if turn_reason:
+                turn_reason = self.turn_decision(previous, node, following) if previous else self.departure_decision(node)
+                if turn_reason and previous:
                     self.turn_reasons[(previous, node, following)] = turn_reason
                 reasons = [reason for reason in (edge_reason, boarding_reason, turn_reason) if reason]
                 # Keep unknown transitions separately so the heatmap can distinguish uncertainty.
@@ -132,6 +141,8 @@ class PersonalRouter:
         edge = GRAPH[a][b]
         survey = edge.get("survey") or {}
         name = edge_name(a, b, edge, survey)
+        if frozenset((a, b)) in self.restrictions.blocked_links:
+            return Decision(name, "reported_block", "was reported blocked in this journey.")
         closed = closed_feature(edge, self.changes)
         if edge["obstacle"] or closed:
             return Decision(FEATURES[closed]["label"] if closed else name, "closed", "is closed in this scenario.")
@@ -231,7 +242,17 @@ class PersonalRouter:
             return Decision(FEATURES[lift]["label"], "closed", "is closed in this scenario.")
         return self.fixture_evidence((lift,))
 
+    def departure_decision(self, node: str) -> Decision | None:
+        if node == self.restrictions.unknown_heading:
+            hard = self.profile.hard
+            clearance = NODES[node].get("turnClearance")
+            if clearance is None or clearance < max(hard.turning, hypot(hard.width, hard.length)):
+                return Decision(place(node), "approach_needed", "needs a confirmed approach to verify a safe departure.")
+        return None
+
     def turn_decision(self, previous: str, node: str, following: str) -> Decision | None:
+        if (previous, node, following) in self.restrictions.blocked_turns:
+            return Decision(place(node), "reported_turn", f"has a reported impassable turn toward {place(following)}.")
         angle = turning_angle(previous, node, following)
         if angle <= TURN_ANGLE:
             return None
@@ -389,7 +410,7 @@ class PersonalRouter:
         reasons = []
         for a, b in zip(path, path[1:]):
             edge_reason = self.edge_reasons[frozenset((a, b))]
-            turn_reason = self.turn_reasons.get((previous, a, b))
+            turn_reason = self.turn_reasons.get((previous, a, b)) if previous else self.departure_decision(a)
             boarding_reason = self.boarding_reasons.get((a, b))
             reasons.extend(reason for reason in (edge_reason, boarding_reason, turn_reason) if reason)
             previous = a
