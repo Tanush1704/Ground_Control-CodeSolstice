@@ -5,6 +5,8 @@ import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } fr
 import { Benchmark } from './components/Benchmark'
 import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
+import { EvidenceDemo, evidenceDemoScenario } from './components/EvidenceDemo'
+import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
 import { ProfileComparison } from './components/ProfileComparison'
 import { Planner } from './components/Planner'
@@ -18,6 +20,8 @@ const Viewport = lazy(() => import('./components/Viewport'))
 function App() {
   const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis' | 'benchmark'>('navigation')
+  const [evidenceStep, setEvidenceStep] = useState<number | null>(null)
+  const [evidenceBenchmark, setEvidenceBenchmark] = useState(false)
   const [resilienceStep, setResilienceStep] = useState<number | null>(null)
   const [compare, setCompare] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
@@ -32,6 +36,7 @@ function App() {
   useEffect(reset, [reset])
 
   function loadPreset() {
+    setEvidenceStep(null)
     setResilienceStep(null)
     setCompare(false)
     loadDemo()
@@ -42,6 +47,7 @@ function App() {
   }
 
   function loadEndurance() {
+    setEvidenceStep(null)
     setResilienceStep(null)
     useSimulator.getState().enduranceScenario()
     setGuide(null)
@@ -53,6 +59,7 @@ function App() {
   }
 
   function loadResilience() {
+    setEvidenceStep(null)
     useSimulator.getState().resilienceScenario()
     setGuide(null)
     setCompare(false)
@@ -62,6 +69,19 @@ function App() {
     setResilienceStep(0)
     setDemoRevision(revision => revision + 1)
     requestAnimationFrame(() => document.querySelector('.resilience-demo-panel')?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  function showBenchmark(evidence = false) {
+    setEvidenceBenchmark(evidence)
+    setMode('benchmark')
+  }
+
+  function loadEvidence() {
+    loadPreset()
+    setGuide(null)
+    setEvidenceStep(0)
+    void useSimulator.getState().setEvidence(evidenceDemoScenario(), 'Evidence demo loaded.', true)
+    requestAnimationFrame(() => document.getElementById('evidence-demo')?.scrollIntoView({ block: 'nearest' }))
   }
 
   function resilienceNext() {
@@ -182,15 +202,18 @@ function App() {
         </section>
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         {resilienceStep !== null && mode !== 'benchmark' && <ResilienceDemo step={resilienceStep}
-          next={resilienceNext} close={() => setResilienceStep(null)} benchmark={() => setMode('benchmark')} />}
-        {mode === 'benchmark' ? <Benchmark onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
-          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+          next={resilienceNext} close={() => setResilienceStep(null)} benchmark={() => showBenchmark()} />}
+        {evidenceStep !== null && mode !== 'benchmark' && <EvidenceDemo step={evidenceStep}
+          setStep={setEvidenceStep} close={() => setEvidenceStep(null)} benchmark={() => showBenchmark(true)} />}
+        {mode === 'benchmark' ? <Benchmark showEvidence={evidenceBenchmark} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
             <InfrastructureControls />
-            {navigation && <ResiliencePanel showBenchmark={() => setMode('benchmark')} />}
+            <EvidencePanel />
+            {navigation && <ResiliencePanel showBenchmark={() => showBenchmark()} />}
             <div id="profile-comparison-slot" hidden={!navigation || !compare}>
               {navigation && compare && <ProfileComparison explore={exploreProfile} />}
             </div>
