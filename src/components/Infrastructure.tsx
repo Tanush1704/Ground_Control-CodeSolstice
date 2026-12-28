@@ -6,6 +6,7 @@ import {
 import { useShallow } from 'zustand/react/shallow'
 import { getAnalysis, type FeatureImpact } from '../simulation/api'
 import { defaultFeatures, features, nodes, profiles, type Feature } from '../simulation/mall'
+import { MobilitySettings } from './MobilitySettings'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
 
@@ -84,6 +85,10 @@ export function AnalysisSummary({ result, loading, error, retry }: AnalysisProps
         <button className="reset-infrastructure" disabled={!changed || routeLoading} onClick={() => setInfrastructure({}, 'Original infrastructure restored.')} aria-label="Reset infrastructure" title="Reset infrastructure"><RotateCcw size={15} /></button>
       </div>
       <p className="analysis-origin">From {nodes[start].label?.toLowerCase()} · {profiles.find(item => item.id === profile)?.label.toLowerCase()}</p>
+      <details className="mobility-disclosure analysis-profile">
+        <summary><SlidersHorizontal size={14} /> Change mobility profile <ChevronDown size={14} /></summary>
+        <MobilitySettings />
+      </details>
       {error && <div className="route-note danger"><CircleAlert size={15} /><span>Analysis is unavailable.</span><button onClick={retry}>Retry <ArrowRight size={12} /></button></div>}
       {!metrics || !baseline || !comparison ? <p className="analysis-loading" role="status">{error ? 'Retry to calculate metrics.' : 'Calculating accessibility…'}</p> : <>
         <div className="reach-card">
