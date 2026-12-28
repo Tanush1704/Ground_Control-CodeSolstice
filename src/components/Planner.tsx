@@ -13,13 +13,13 @@ import { useSimulator } from '../simulation/store'
 const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
-export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void }) {
-  const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, strategy, setStrategy, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
+export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence, loadCheckpoints }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void; loadCheckpoints: () => void }) {
+  const { start, end, routes, status, speed, loading, error, notice, approachDistance, approachSeconds, resting, recoveryRest, strategy, setStrategy, select, play, reset, retry, setSpeed, playable } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, routes: state.routes, status: state.status,
     speed: state.speed, loading: state.loading, error: state.error, notice: state.notice, approachDistance: state.approachDistance, approachSeconds: state.approachSeconds,
-    resting: currentRest(state.motion)?.feature, strategy: state.strategy, setStrategy: state.setStrategy,
+    resting: currentRest(state.motion)?.feature, recoveryRest: state.recoveryRest, strategy: state.strategy, setStrategy: state.setStrategy,
     select: state.select, play: state.play, reset: state.reset, retry: state.retry, setSpeed: state.setSpeed,
-    playable: state.status !== 'blocked' && Boolean(state.motion.legs[state.motion.index]),
+    playable: state.status !== 'blocked' && !state.recoveryBusy && Boolean(state.motion.legs[state.motion.index] || currentRest(state.motion)),
   })))
   const evidenceSnapshot = useSimulator(state => state.evidenceSnapshot)
   const findings = routes?.exclusions?.filter(item =>
@@ -68,6 +68,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>
         <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>
         <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>
+        <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
@@ -81,7 +82,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         </div>
         <div className={'route-choice accessible' + (routeBlocked ? ' unavailable' : '')}>
           <span className="route-swatch" />
-          <div><b>Accessible</b><span>{routeBlocked ? '' : 'Verified path'}</span></div>
+          <div><b>{recoveryRest ? 'Rest detour' : 'Accessible'}</b><span>{routeBlocked ? '' : recoveryRest ? 'Verified path to seat' : 'Verified path'}</span></div>
           <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
         {routes?.accessible?.evidence?.status === 'verified' && <div className="planner-evidence"><EvidenceBadge state="verified" /> Monitored infrastructure</div>}
