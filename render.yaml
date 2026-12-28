@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: groundcontrol-v2-api
+    runtime: python
+    plan: free
+    branch: development/v2
+    autoDeployTrigger: 'off'
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: python -m uvicorn server.main:app --host 0.0.0.0 --port "$PORT"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: '3.11.18'
+      - key: GROUNDCONTROL_CORS_ORIGINS
+        sync: false
