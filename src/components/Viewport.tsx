@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Box, ChevronDown, Crosshair, Layers3, Minus, Plus, Scan, View } from 'lucide-react'
+import { Box, ChevronDown, Crosshair, Layers3, Minus, Plus, Route, Scan, View, Video, Waypoints } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import type { Metrics } from '../simulation/api'
-import type { Floor } from '../simulation/mall'
+import { getHeatmap, type Metrics } from '../simulation/api'
+import type { CameraMode, Floor } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
+import { useScenarioData } from '../simulation/useScenarioData'
+import { HeatmapLegend, HeatmapOverlay } from './Heatmap'
+import { NavigationGuide } from './NavigationGuide'
 import { RouteLayers } from './RouteLayers'
 import { Scene, type CameraView, type ViewCommand } from './Scene'
 
-export default function Viewport({ navigation, metrics, demoRevision }: { navigation: boolean; metrics?: Metrics; demoRevision: number }) {
+export default function Viewport({ navigation, metrics, demoRevision, cameraMode, setCameraMode, heatmap, setHeatmap }: { navigation: boolean; metrics?: Metrics; demoRevision: number; cameraMode: CameraMode; setCameraMode: (mode: CameraMode) => void; heatmap: boolean; setHeatmap: (value: boolean) => void }) {
+  const [showRoutes, setShowRoutes] = useState(true)
+  const heat = useScenarioData(heatmap, getHeatmap)
+  const [sceneReady, setSceneReady] = useState(false)
   const [floor, setFloor] = useState<Floor>('all')
   const [view, setView] = useState<CameraView>('iso')
   const [command, setCommand] = useState<ViewCommand>({ action: 'reset', sequence: 0 })
@@ -16,28 +22,43 @@ export default function Viewport({ navigation, metrics, demoRevision }: { naviga
   })))
   const camera = (action: ViewCommand['action']) => setCommand(previous => ({ action, sequence: previous.sequence + 1 }))
   useEffect(() => {
+    setShowRoutes(true)
     setFloor('all')
     setView('iso')
     setCommand(previous => ({ action: 'reset', sequence: previous.sequence + 1 }))
   }, [demoRevision])
+  const actualMode = navigation && sceneReady ? cameraMode : 'overview'
+  const overview = actualMode === 'overview'
+  const sceneFloor = overview ? floor : 'building'
   const toggleView = () => setView(view === 'iso' ? 'top' : 'iso')
   const liveText = loading ? 'Updating route' : { running: 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
-    <section className="stage" aria-label="Mall viewport">
+    <section className={'stage' + (overview ? '' : ' immersive')} aria-label="Mall viewport">
       <div className="scene-surface">
-        <Scene floor={floor} view={view} command={command} proposed={proposed}>
-          <RouteLayers floor={floor} navigation={navigation} metrics={metrics} />
+        <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
+          {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
+          <RouteLayers floor={sceneFloor} navigation={navigation} metrics={metrics} first={actualMode === 'first'} showLabels={overview} showRoutes={showRoutes} />
         </Scene>
       </div>
+      <div className="camera-fade" key={actualMode} />
       <div className="scene-header">
-        <label><Layers3 size={15} /><select aria-label="Select floor" value={floor} onChange={event => setFloor(event.target.value === 'all' ? 'all' : Number(event.target.value) as Floor)}>
+        {navigation && <label><Video size={15} /><select aria-label="Camera view" disabled={!sceneReady} value={actualMode} onChange={event => setCameraMode(event.target.value as CameraMode)}>
+          <option value="overview">Overview</option><option value="follow">Third person</option><option value="first">First person</option>
+        </select><ChevronDown size={14} /></label>}
+        {overview && <><label><Layers3 size={15} /><select aria-label="Select floor" value={floor} onChange={event => setFloor(event.target.value === 'all' ? 'all' : Number(event.target.value) as Floor)}>
           <option value="all">All floors</option><option value="0">Ground floor</option><option value="1">First floor</option>
         </select><ChevronDown size={14} /></label>
-        <button title="Toggle 3D and overhead views" onClick={toggleView}>{view === 'iso' ? <Box size={15} /> : <View size={15} />}{view === 'iso' ? '3D view' : 'Overhead'}</button>
+        <button title="Toggle 3D and overhead views" onClick={toggleView}>{view === 'iso' ? <Box size={15} /> : <View size={15} />}{view === 'iso' ? '3D view' : 'Overhead'}</button></>}
       </div>
+      <div className="map-layer-tools" aria-label="Map layers">
+        {navigation && <button aria-pressed={showRoutes} onClick={() => setShowRoutes(!showRoutes)}><Route size={14} />Routes</button>}
+        <button aria-pressed={heatmap} onClick={() => setHeatmap(!heatmap)}><Waypoints size={14} />Heatmap</button>
+      </div>
+      {heatmap && <HeatmapLegend data={heat.result} loading={heat.loading} error={heat.error} retry={heat.retry} />}
       {navigation && <div className={'viewport-status ' + status} role="status"><span />{liveText}</div>}
-      <div className="map-legend" aria-label="Map legend">
-        {navigation && <>
+      {!overview && <NavigationGuide />}
+      {overview && <><div className="map-legend" aria-label="Map legend">
+        {navigation && showRoutes && <>
           <span><i className="legend-line green" />Accessible</span>
           <span><i className="legend-line blue" />Conventional</span>
         </>}
@@ -49,7 +70,7 @@ export default function Viewport({ navigation, metrics, demoRevision }: { naviga
         <button aria-label="Zoom out" title="Zoom out" onClick={() => camera('out')}><Minus size={18} /></button>
         <button aria-label="Reset camera" title="Reset camera" onClick={() => camera('reset')}><Crosshair size={17} /></button>
         <button aria-label={view === 'iso' ? 'Switch to overhead view' : 'Switch to 3D view'} title={view === 'iso' ? 'Overhead view' : '3D view'} onClick={toggleView}><Scan size={17} /></button>
-      </div>
+      </div></>}
     </section>
   )
 }
