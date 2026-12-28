@@ -14,6 +14,7 @@ const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
 const { addEvidence, advanceEvidence, evidenceChanges, exampleEvidence } = await vite.ssrLoadModule('/src/simulation/evidence.ts')
 const { changedFixtures, disruptionEffect, remainingItinerary } = await vite.ssrLoadModule('/src/simulation/resilience.ts')
+const { atCheckpoint, nextCheckpoint } = await vite.ssrLoadModule('/src/simulation/checkpoints.ts')
 const { nextInstruction } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
 
 const corridor = { from: 'west_south', to: 'west_ground', feature: 'west_corridor', distance: 4 }
@@ -196,4 +197,23 @@ test('evidence edits distinguish material losses and reopening from clock-only u
   const result = evidenceChanges(before, after)
   assert.deepEqual(result.lost, ['east_lift'])
   assert.deepEqual(result.regained, ['west_lift'])
+})
+
+
+test('checkpoint guidance uses distance along the remaining legs and does not confirm a mid-segment estimate', () => {
+  const edge = { from: 'south', to: 'west_south', distance: 6 }
+  const motion = onEdge(edge, .25)
+  motion.legs.push({ edge: corridor, from: 0, to: 1 })
+  assert.deepEqual(nextCheckpoint(motion), { node: 'west_ground', metres: 9 })
+  assert.equal(atCheckpoint(motion, 'south'), false)
+  assert.equal(atCheckpoint(atNode('south'), 'south'), true)
+})
+
+test('a terminal rest cannot reset walking distance until the scheduled time actually elapses', () => {
+  const motion = { ...atNode('west_bench_approach', 'south'), walked: 11.4,
+    rests: [{ node: 'west_bench_approach', feature: 'west_bench', index: 0, seconds: 45 }] }
+  assert.equal(restProgress(motion, 45, { west_bench: false }).walked, 11.4)
+  const incomplete = restProgress(motion, 44, {})
+  assert.equal(incomplete.walked, 11.4)
+  assert.equal(restProgress(incomplete, 1, {}).walked, 0)
 })
