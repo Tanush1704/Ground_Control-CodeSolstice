@@ -1,11 +1,12 @@
+import { activeBuilding } from './building'
 import data from '../../data/checkpoints.json'
 import { mall, nodes } from './mall'
 import { exitNode, legDistance, type Motion } from './motion'
 import { segmentPosition } from './resilience'
 
-export const landmarks: Record<string, string> = data
+export const landmarks: Record<string, string> = activeBuilding?.landmarks ?? data
 export const landmarkName = (id: string) => landmarks[id] ?? nodes[id].label ?? nodes[id].wayfinding ?? id.replaceAll('_', ' ')
-export const landmarkLabel = (id: string) => landmarkName(id) + (nodes[id].floor ? ' · Level 1' : ' · Ground')
+export const landmarkLabel = (id: string) => landmarkName(id) + (activeBuilding ? ' · ' + mall.floors.find(floor => floor.id === nodes[id].floor)?.label : nodes[id].floor ? ' · Level 1' : ' · Ground')
 export const adjacent = (id: string) => mall.edges.flatMap(edge => edge.from === id ? [edge.to] : edge.to === id ? [edge.from] : [])
 
 export function atCheckpoint(motion: Motion, node: string) {
