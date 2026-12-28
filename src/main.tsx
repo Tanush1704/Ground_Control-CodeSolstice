@@ -2,6 +2,9 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
+import { Benchmark } from './components/Benchmark'
+import { ResilienceDemo } from './components/ResilienceDemo'
+import { ResiliencePanel } from './components/ResiliencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
 import { ProfileComparison } from './components/ProfileComparison'
 import { Planner } from './components/Planner'
@@ -14,7 +17,8 @@ const Viewport = lazy(() => import('./components/Viewport'))
 
 function App() {
   const [guide, setGuide] = useState<number | null>(null)
-  const [mode, setMode] = useState<'navigation' | 'analysis'>('navigation')
+  const [mode, setMode] = useState<'navigation' | 'analysis' | 'benchmark'>('navigation')
+  const [resilienceStep, setResilienceStep] = useState<number | null>(null)
   const [compare, setCompare] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
   const [cameraMode, setCameraMode] = useState<CameraMode>('overview')
@@ -23,11 +27,12 @@ function App() {
   const reset = useSimulator(state => state.reset)
   const loadDemo = useSimulator(state => state.scenario)
   const navigation = mode === 'navigation'
-  const analysis = useAnalysis(!navigation)
+  const analysis = useAnalysis(mode === 'analysis')
 
   useEffect(reset, [reset])
 
   function loadPreset() {
+    setResilienceStep(null)
     setCompare(false)
     loadDemo()
     setMode('navigation')
@@ -37,6 +42,7 @@ function App() {
   }
 
   function loadEndurance() {
+    setResilienceStep(null)
     useSimulator.getState().enduranceScenario()
     setGuide(null)
     setMode('navigation')
@@ -45,6 +51,40 @@ function App() {
     setHeatmap(false)
     setDemoRevision(revision => revision + 1)
   }
+
+  function loadResilience() {
+    useSimulator.getState().resilienceScenario()
+    setGuide(null)
+    setCompare(false)
+    setMode('navigation')
+    setCameraMode('overview')
+    setHeatmap(false)
+    setResilienceStep(0)
+    setDemoRevision(revision => revision + 1)
+    requestAnimationFrame(() => document.querySelector('.resilience-demo-panel')?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  function resilienceNext() {
+    const state = useSimulator.getState()
+    if (resilienceStep === 0) {
+      setResilienceStep(1)
+      if (state.status !== 'running') state.play()
+    } else if (resilienceStep === 2) {
+      setResilienceStep(3)
+      const failure = mall.resilienceDemo.failure
+      if (state.changes[failure] !== false) state.toggle(failure)
+    }
+  }
+
+  useEffect(() => {
+    if (resilienceStep !== 1) return
+    const check = (state: ReturnType<typeof useSimulator.getState>) => {
+      if (state.motion.node !== mall.resilienceDemo.at) return
+      setResilienceStep(2)
+      if (state.status === 'running') state.play()
+    }
+    return useSimulator.subscribe(check)
+  }, [resilienceStep])
 
   function openStep(step: number) {
     const state = useSimulator.getState()
@@ -120,7 +160,7 @@ function App() {
           </a>
           <nav className="mode-nav" aria-label="Application mode">
             <button aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Navigation Simulator</span></button>
-            <button aria-current={!navigation ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure Analysis</span></button>
+            <button aria-current={mode === 'analysis' ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure Analysis</span></button>
           </nav>
           <div className="header-actions">
             <button className="demo-button" aria-label="Load demo" title="Load demo" onClick={() => { setGuide(null); loadPreset() }}><Play size={13} fill="currentColor" /><span>Load demo</span></button>
@@ -141,18 +181,21 @@ function App() {
           </div>
         </section>
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
-        <div className="simulation-layout">
-          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+        {resilienceStep !== null && mode !== 'benchmark' && <ResilienceDemo step={resilienceStep}
+          next={resilienceNext} close={() => setResilienceStep(null)} benchmark={() => setMode('benchmark')} />}
+        {mode === 'benchmark' ? <Benchmark onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
             <InfrastructureControls />
+            {navigation && <ResiliencePanel showBenchmark={() => setMode('benchmark')} />}
             <div id="profile-comparison-slot" hidden={!navigation || !compare}>
               {navigation && compare && <ProfileComparison explore={exploreProfile} />}
             </div>
           </div>
-        </div>
+        </div>}
         <footer className="app-footer">
           <span><CircleHelp size={13} /> Synthetic layout and assumptions for demonstration only</span>
         </footer>
