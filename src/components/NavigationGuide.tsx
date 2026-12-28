@@ -8,11 +8,12 @@ import { useSimulator } from '../simulation/store'
 const icons = { lift: ArrowDownUp, ahead: ArrowUp, left: CornerUpLeft, right: CornerUpRight, flag: Flag, warning: TriangleAlert, turn: RotateCcw }
 
 export function NavigationGuide() {
-  const { end, status, warning, floor, text, detail, icon } = useSimulator(useShallow(state => {
+  const { end, destinationFloor, status, warning, floor, text, detail, icon } = useSimulator(useShallow(state => {
     const floor = motionFloor(state.motion)
     const destination = nodes[state.end].label
+    const destinationFloor = floorName(nodes[state.end].floor)
     const warning = state.error || state.notice
-    const result = { end: destination, status: state.status, warning, floor: floor === null ? 'Between floors' : floorName(floor) }
+    const result = { end: destination, destinationFloor, status: state.status, warning, floor: floor === null ? 'Between floors' : floorName(floor) }
     if (state.loading) return { ...result, icon: 'ahead' as const, text: 'Updating route', detail: 'Visitor holding position' }
     if (state.status === 'blocked' || state.error) return { ...result, icon: 'warning' as const, text: 'Visitor stopped', detail: state.error ? 'Routing is unavailable' : 'No accessible route available' }
     if (state.status === 'arrived') return { ...result, icon: 'flag' as const, text: 'Destination reached', detail: result.floor }
@@ -22,7 +23,7 @@ export function NavigationGuide() {
   return (
     <>
       <div className="navigation-target">
-        <Flag size={15} /><div><strong>{end}</strong><span>{floor}</span></div>
+        <Flag size={15} /><div><strong>{end} · {destinationFloor}</strong><span>{floor}</span></div>
       </div>
       <div className={'navigation-guide' + (icon === 'warning' ? ' warning' : '')}>
         <span className="navigation-direction"><Icon size={22} strokeWidth={2} /></span>
