@@ -97,13 +97,14 @@ def route(start: str, end: str, profile: Profile | None, changes: dict[str, bool
 def route_pair(start: str, end: str, profile: Profile, changes: dict[str, bool]) -> dict:
     conventional = route(start, end, None, changes)
     accessible = route(start, end, profile, changes)
+    skipped = {
+        rejection(GRAPH[leg["from"]][leg["to"]], profile, changes)
+        for leg in (conventional or {}).get("legs", [])
+    } - {None}
     if accessible is None:
-        explanation = "No route meets this visitor’s constraints under the current infrastructure settings."
+        why = "The remaining shortest route requires " + ", ".join(sorted(skipped)) + "." if skipped else "Current closures disconnect the destination."
+        explanation = "No accessible route available. " + why
     else:
-        skipped = {
-            rejection(GRAPH[leg["from"]][leg["to"]], profile, changes)
-            for leg in (conventional or {}).get("legs", [])
-        } - {None}
         lifts = list(dict.fromkeys(FEATURES[leg["elevator"]]["label"].lower() for leg in accessible["legs"] if leg["elevator"]))
         if "stairs" in skipped and lifts:
             explanation = f"Uses the {' and '.join(lifts)} to avoid stairs."
@@ -141,8 +142,7 @@ def feature_impacts(start: str, profile: Profile, changes: dict[str, bool], curr
     return impacts
 
 
-def metrics(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
-    current = distances(start, profile, changes)
+def metrics(start: str, profile: Profile, changes: dict[str, bool], current: dict[str, float]) -> dict:
     conventional = distances(start, None, changes)
     targets = [target for target in DESTINATIONS if target != start]
     inaccessible = [target for target in targets if target not in current]
@@ -161,4 +161,68 @@ def metrics(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
 
 
 def analysis(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
-    return {"baseline": metrics(start, profile, {}), "current": metrics(start, profile, changes)}
+    before = distances(start, profile, {})
+    after = distances(start, profile, changes)
+    baseline = metrics(start, profile, {}, before)
+    current = metrics(start, profile, changes, after)
+    shared = after.keys() & before.keys()
+    difference = len(after) - len(before)
+    before_average = baseline["average_distance"]
+    after_average = current["average_distance"]
+    average_change = round(after_average - before_average, 1) if before_average is not None and after_average is not None else None
+    return {
+        "baseline": baseline,
+        "current": current,
+        "comparison": {
+            "reachability_change_pp": round(100 * difference / current["total"], 1) if current["total"] else 0,
+            "relative_reachability_change": round(100 * difference / len(before), 1) if before else None,
+            "average_distance_change": average_change,
+            "shared_distance_change": round(mean(after[node] - before[node] for node in shared), 1) if shared else None,
+            "newly_accessible": [node for node in after if node not in before],
+            "newly_inaccessible": [node for node in before if node not in after],
+        },
+    }
+
+
+HEATMAP_DETOUR_METRES = 5
+HEATMAP_DETOUR_PERCENT = 25
+
+
+def heatmap(start: str, profile: Profile, changes: dict[str, bool]) -> dict:
+    accessible = filtered_graph(profile, changes)
+    reached = nx.single_source_dijkstra_path_length(accessible, start, weight="distance")
+    conventional = nx.single_source_dijkstra_path_length(filtered_graph(None, changes), start, weight="distance")
+    dependent = set()
+    for id_, feature in FEATURES.items():
+        if feature["type"] in {"elevator", "ramp", "proposed"} and changes.get(id_, DEFAULTS[id_]):
+            alternate = filtered_graph(profile, changes | {id_: False})
+            dependent.update(reached.keys() - set(nx.node_connected_component(alternate, start)))
+
+    categories = {}
+    for node in NODES:
+        if node not in reached:
+            categories[node] = "unreachable"
+        else:
+            shortest = conventional[node]
+            gap = reached[node] - shortest
+            detour = gap >= HEATMAP_DETOUR_METRES and gap >= shortest * (HEATMAP_DETOUR_PERCENT / 100)
+            categories[node] = "limited" if detour or node in dependent else "reachable"
+
+    links = []
+    for a, b in GRAPH.edges:
+        if not accessible.has_edge(a, b) or a not in reached or b not in reached:
+            status = "unreachable"
+        elif "limited" in (categories[a], categories[b]):
+            status = "limited"
+        else:
+            status = "reachable"
+        links.append({"from": a, "to": b, "status": status})
+
+    return {
+        "nodes": categories,
+        "links": links,
+        "criteria": {
+            "detour_metres": HEATMAP_DETOUR_METRES,
+            "detour_percent": HEATMAP_DETOUR_PERCENT,
+        },
+    }
