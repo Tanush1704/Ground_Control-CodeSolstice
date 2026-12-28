@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { getCommunityEvidence, getCommunityReports, getEvidence, getFallbacks, getRecovery, getRoutes } from './api'
+import { BuildingRevisionError, getCommunityEvidence, getCommunityReports, getEvidence, getFallbacks, getRecovery, getRoutes } from './api'
 import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Profile, type Route, type RoutePair } from './mall'
 import { atCheckpoint, landmarks, type RecoverySelection, type Reports } from './checkpoints'
+import { activeBuilding } from './building'
 import { communityRouteEffect, type CommunityReport } from './community'
 import { evidenceChanges, type EvidenceInput, type EvidenceSnapshot } from './evidence'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
@@ -83,6 +84,8 @@ type Simulator = {
   tick: (delta: number) => void
 }
 
+const hasSurvey = Boolean(activeBuilding?.document?.evidence?.length)
+const currentSurvey = (): EvidenceInput | null => hasSurvey ? { as_of: new Date().toISOString(), monitored: [], observations: [] } : null
 const demo = { ...mall.demo, profile: mall.demo.profile as Profile }
 const noReports: Reports = { links: [], turns: [], heading_unknown: false }
 const newPlan = (node: string): Request => ({ node, status: 'ready', event: null })
@@ -143,9 +146,9 @@ export const useSimulator = create<Simulator>((set, get) => {
           strandedSegment: request.segment && !prefix ? request.segment : undefined },
         notice: request.event ? request.event + egress + ' ' + outcome : null,
       })
-    }).catch(() => {
+    }).catch(issue => {
       if (current.signal.aborted) return
-      set({ loading: false, error: 'The simulation server is unavailable. Try again in a moment.' })
+      set({ loading: false, error: issue instanceof BuildingRevisionError ? issue.message : 'The simulation server is unavailable. Try again in a moment.' })
     })
   }
 
@@ -219,9 +222,10 @@ export const useSimulator = create<Simulator>((set, get) => {
     set({ evidenceBusy: true, evidenceError: null })
     try {
       const useSaved = get().useSavedReports
+      const evaluation = input ?? currentSurvey()
       const [snapshot, combined] = await Promise.all([
-        input ? getEvidence(input, current.signal) : null,
-        useSaved ? input ? getEvidence(input, current.signal, true) : getCommunityEvidence(current.signal) : null,
+        evaluation ? getEvidence(evaluation, current.signal) : null,
+        useSaved ? evaluation ? getEvidence(evaluation, current.signal, true) : getCommunityEvidence(current.signal) : null,
       ])
       if (current.signal.aborted) return false
       const old = get()
@@ -234,7 +238,7 @@ export const useSimulator = create<Simulator>((set, get) => {
         evidenceVersion: old.evidenceVersion + Number(changes.revised || Boolean(old.evidence) !== Boolean(input)),
         ...(previewChanged && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
         selectedEvidence: old.selectedEvidence && snapshot?.features[old.selectedEvidence]
-          ? old.selectedEvidence : input?.monitored[0] ?? null,
+          ? old.selectedEvidence : Object.keys(snapshot?.features ?? {})[0] ?? null,
       })
       if (restart) {
         reset()
@@ -263,7 +267,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     }
   }
 
-  function applyCommunity(snapshot: EvidenceSnapshot | null, enabled: boolean) {
+  function applyCommunity(snapshot: EvidenceSnapshot | null, enabled: boolean, event = 'Community evidence changed.') {
     const old = get()
     const delta = evidenceChanges(old.activeEvidenceSnapshot, snapshot)
     const action = communityRouteEffect(old.activeEvidenceSnapshot, snapshot, old.motion, old.status,
@@ -276,7 +280,6 @@ export const useSimulator = create<Simulator>((set, get) => {
       ...(clearPreview && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
       ...(clearPreview || action !== 'none' ? { preview: null } : {}),
     })
-    const event = 'Community evidence changed.'
     if ((old.recoveryBusy && action !== 'none') || (old.recoveryRest && action === 'replan')) {
       holdRecovery(event + ' Confirm a landmark again before continuing recovery.')
     } else if (!old.recoveryHold && !old.recoveryRest && action === 'replan') {
@@ -294,8 +297,9 @@ export const useSimulator = create<Simulator>((set, get) => {
     set({ evidenceBusy: true, evidenceError: null })
     try {
       const { evidence, evidenceSnapshot } = get()
-      const snapshot = !enabled ? evidenceSnapshot : evidence
-        ? await getEvidence(evidence, current.signal, true) : await getCommunityEvidence(current.signal)
+      const evaluation = evidence ?? currentSurvey()
+      const snapshot = !enabled ? evidenceSnapshot : evaluation
+        ? await getEvidence(evaluation, current.signal, true) : await getCommunityEvidence(current.signal)
       if (current.signal.aborted) return false
       applyCommunity(snapshot, enabled)
       return true
@@ -315,19 +319,28 @@ export const useSimulator = create<Simulator>((set, get) => {
         getCommunityReports(current.signal), getCommunityEvidence(current.signal),
       ])
       if (current.signal.aborted) return
-      let state = get()
+      const state = get()
       set({ communityReports: reports, communitySnapshot: snapshot, communityError: false })
-      if (state.useSavedReports && !state.evidenceBusy) {
-        const input = state.evidence
-        const revision = resolving
-        const combined = input ? await getEvidence(input, current.signal, true) : snapshot
-        state = get()
-        if (!current.signal.aborted && state.useSavedReports && !state.evidenceBusy && state.evidence === input && resolving === revision) {
-          applyCommunity(combined, true)
-        }
+      const input = state.evidence
+      const survey = input ? null : currentSurvey()
+      if ((!state.useSavedReports && !survey) || state.evidenceBusy) return
+      const revision = resolving
+      const evaluation = input ?? survey
+      const [local, combined] = await Promise.all([
+        survey ? getEvidence(survey, current.signal) : null,
+        state.useSavedReports && evaluation ? getEvidence(evaluation, current.signal, true) : snapshot,
+      ])
+      const latest = get()
+      if (current.signal.aborted || latest.evidenceBusy || latest.evidence !== input ||
+          resolving !== revision || latest.useSavedReports !== state.useSavedReports) return
+      if (local) set({ evidenceSnapshot: local, selectedEvidence: latest.selectedEvidence ?? Object.keys(local.features)[0] ?? null })
+      applyCommunity(state.useSavedReports ? combined : local, state.useSavedReports,
+        state.useSavedReports ? 'Community evidence changed.' : 'Building evidence changed.')
+    } catch (issue) {
+      if (!current.signal.aborted) {
+        set({ communityError: true })
+        if (issue instanceof BuildingRevisionError) set({ error: issue.message, status: get().status === 'running' ? 'paused' : get().status })
       }
-    } catch {
-      if (!current.signal.aborted) set({ communityError: true })
     } finally {
       if (!current.signal.aborted) set({ communityBusy: false })
     }
