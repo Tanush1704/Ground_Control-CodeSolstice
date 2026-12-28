@@ -6,7 +6,8 @@ from typing import Literal
 
 from .accessibility import Mobility
 from .endurance import RESTS, suitability, walking_mm
-from .mall_graph import DEFAULTS, FEATURES, GRAPH, closed_feature, edge_blockers, encode_leg
+from .evidence import EvidenceSnapshot
+from .mall_graph import FEATURES, GRAPH, closed_feature, edge_blockers, encode_leg, feature_available
 from .personalized import Decision, PersonalRouter, metres, place
 from .routing import route
 
@@ -48,6 +49,9 @@ def dependencies(plan: dict) -> dict[str, list[int]]:
 
 
 def why_no_recovery(planner: PersonalRouter, point: Checkpoint, end: str) -> str:
+    if alternative := planner.uncertain_alternative(point.node, end, point.previous, point.walked, None):
+        uncertain = [FEATURES[key]["label"] for key, state in alternative["evidence"]["features"].items() if state != "verified"]
+        return "No verified recovery. The possible route relies on uncertain evidence for " + ", ".join(uncertain) + "."
     open_path = route(point.node, end, None, planner.changes)
     if open_path is None:
         return "The closure disconnects the destination from this point."
@@ -63,16 +67,17 @@ def why_no_recovery(planner: PersonalRouter, point: Checkpoint, end: str) -> str
 
 
 class ResiliencePlanner:
-    def __init__(self, profile: Mobility, changes: dict[str, bool]):
+    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None):
         self.profile = profile
         self.changes = changes
+        self.evidence = evidence
         self.planners = {}
         self.plans = {}
 
     def planner(self, failed: str | None = None) -> PersonalRouter:
         if failed not in self.planners:
             scenario = self.changes if failed is None else self.changes | {failed: False}
-            self.planners[failed] = PersonalRouter(self.profile, scenario)
+            self.planners[failed] = PersonalRouter(self.profile, scenario, self.evidence)
         return self.planners[failed]
 
     def choose(self, start: str, end: str, previous: str | None, walked: float, objective: str, failed: str | None = None):
@@ -86,14 +91,14 @@ class ResiliencePlanner:
         end = plan["nodes"][-1]
         failures = []
         for feature, uses in dependencies(plan).items():
-            if not self.changes.get(feature, DEFAULTS[feature]):
+            if not feature_available(feature, self.changes, self.evidence):
                 continue
             # Check departure and the last safe waypoint before each exposure.
             indexes = sorted({0, *uses})
             checks = []
             for index in indexes:
                 point = points[index]
-                fallback = self.choose(point.node, end, point.previous, point.walked, "metres", feature)
+                fallback = self.choose(point.node, end, point.previous, point.walked, "trusted" if self.evidence else "metres", feature)
                 additional = round(fallback["distance"] - point.remaining, 1) if fallback else None
                 checks.append({
                     "index": index, "node": point.node, "waypoint": place(point.node),
@@ -102,6 +107,7 @@ class ResiliencePlanner:
                     "additional_distance": additional,
                     "recovery_nodes": fallback["nodes"] if fallback else None,
                     "recovery_features": list(dependencies(fallback)) if fallback else [],
+                    **({"recovery_evidence": fallback.get("evidence") if fallback else None} if self.evidence else {}),
                     "reason": None if fallback else why_no_recovery(self.planner(feature), point, end),
                 })
             failures.append({
@@ -145,18 +151,18 @@ class ResiliencePlanner:
             recovery = max([0, *(check["additional_distance"] for failure in failures for check in failure["checks"]
                                  if check["additional_distance"] is not None)])
             if strategy == "resilient":
-                return critical, lost, recovery, plan["effort"], plan["distance"]
+                return critical, lost, plan.get("evidence", {}).get("freshness_cost", 0), recovery, plan["effort"], plan["distance"]
             # Same units as travel distance. Keep soft profile preferences in the balanced choice.
             risk = 18 * critical + 4 * lost + .25 * recovery
             turn_cost = sum(self.planner().preference_cost(prior, a, b) for prior, a, b in
                             zip([previous, *plan["nodes"]], plan["nodes"], plan["nodes"][1:]))
             seating_cost = 0
             if self.profile.preferences.prefer_seating and not any(
-                node in RESTS and suitability(RESTS[node], self.profile, self.changes) is None for node in plan["nodes"]
+                node in RESTS and suitability(RESTS[node], self.profile, self.changes, self.evidence) is None for node in plan["nodes"]
             ):
                 seating_cost = 8
             rest_cost = plan["rest_seconds"] * self.profile.endurance.speed
-            return plan["distance"] + .15 * plan["effort"] + risk + turn_cost + seating_cost + rest_cost,
+            return plan["distance"] + .15 * plan["effort"] + risk + turn_cost + seating_cost + rest_cost + 2 * plan.get("evidence", {}).get("freshness_cost", 0),
 
         evaluated = [(plan, self.evaluate(plan, previous, walked)) for plan in candidates.values()]
         plan, failures = min(evaluated, key=rank)
@@ -192,14 +198,14 @@ class Segment:
     progress: float
 
 
-def recovery_prefixes(segment: Segment, profile: Mobility, changes: dict[str, bool], walked: float):
+def recovery_prefixes(segment: Segment, profile: Mobility, changes: dict[str, bool], walked: float, evidence: EvidenceSnapshot | None = None):
     a, b = segment.source, segment.target
     leg = encode_leg(a, b)
     leg["walking_distance"] = walking_mm(leg) / 1000
     edge = GRAPH[a][b]
     survey = edge.get("survey") or {}
-    closed = bool(edge["obstacle"] or closed_feature(edge, changes) or
-                  leg["boarding"] and not changes.get(leg["boarding"], DEFAULTS[leg["boarding"]]))
+    features = (*edge_blockers(edge), *((leg["boarding"],) if leg["boarding"] else ()))
+    closed = bool(edge["obstacle"] or any(not feature_available(feature, changes, evidence) for feature in features))
     may_turn = (survey.get("kind") == "passage" and not leg["gate"]
                 and (survey.get("clearWidth") or 0) >= max(profile.hard.turning, hypot(profile.hard.width, profile.hard.length)))
     if closed:
@@ -230,6 +236,6 @@ def validate_itinerary(plan: dict, planner: PersonalRouter, previous: str | None
             issues.append(Decision(place(point.node), "walking_endurance", "exceeds the continuous walking limit."))
         if point.index in recorded:
             seat = RESTS.get(point.node)
-            if not seat or seat["feature"] != recorded[point.index]["feature"] or suitability(seat, planner.profile, planner.changes):
+            if not seat or seat["feature"] != recorded[point.index]["feature"] or suitability(seat, planner.profile, planner.changes, planner.evidence):
                 issues.append(Decision(place(point.node), "rest_unsuitable", "does not offer a suitable, available rest."))
     return list(dict.fromkeys(issues))
