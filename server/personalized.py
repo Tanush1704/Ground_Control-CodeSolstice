@@ -6,8 +6,9 @@ from math import acos, degrees, hypot
 import networkx as nx
 
 from .accessibility import Mobility
+from .evidence import EvidenceSnapshot, InfrastructureState, UNCERTAIN_PENALTIES
 from .endurance import ELEVATOR_SECONDS, RESTS, explore, itinerary, suitability, walking_mm
-from .mall_graph import DEFAULTS, FEATURES, GRAPH, MALL, NODES, closed_feature, encode_route
+from .mall_graph import DEFAULTS, FEATURES, GRAPH, MALL, NODES, closed_feature, edge_blockers, encode_route
 
 State = tuple[str | None, str]
 SURVEY = MALL["accessibility"]
@@ -22,9 +23,15 @@ class Decision:
     name: str
     code: str
     detail: str
+    feature_id: str | None = None
+    evidence_state: str | None = None
 
     def payload(self) -> dict:
-        return asdict(self)
+        return {key: value for key, value in asdict(self).items() if value is not None}
+
+    @property
+    def uncertain(self) -> bool:
+        return self.code == UNKNOWN or self.evidence_state in UNCERTAIN_PENALTIES
 
 
 UNKNOWN = "measurement_unknown"
@@ -69,9 +76,10 @@ def metres(value: float) -> str:
 
 
 class PersonalRouter:
-    def __init__(self, profile: Mobility, changes: dict[str, bool]):
+    def __init__(self, profile: Mobility, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None):
         self.profile = profile
         self.changes = changes
+        self.evidence = evidence
         self.edge_reasons = {}
         self.turn_reasons = {}
         self.boarding_reasons = {}
@@ -97,18 +105,28 @@ class PersonalRouter:
                     self.turn_reasons[(previous, node, following)] = turn_reason
                 reasons = [reason for reason in (edge_reason, boarding_reason, turn_reason) if reason]
                 # Keep unknown transitions separately so the heatmap can distinguish uncertainty.
-                if any(reason.code != UNKNOWN for reason in reasons):
+                if any(not reason.uncertain for reason in reasons):
                     continue
                 distance = GRAPH[node][following]["distance"]
+                feature_ids = edge_blockers(GRAPH[node][following])
+                boarding = self.boarding_feature(following, GRAPH[node][following])
+                if boarding and boarding not in feature_ids:
+                    feature_ids += (boarding,)
+                risk = sum(evidence.penalty(key) for key in feature_ids) if evidence else 0
                 self.states.add_edge(
                     (previous, node), (node, following),
                     verified=not reasons,
+                    surveyed=all(reason.code != UNKNOWN for reason in reasons),
                     metres=distance,
                     effort=self.effort_cost(previous, node, following),
-                    cost=distance + self.preference_cost(previous, node, following),
+                    cost=distance + self.preference_cost(previous, node, following) + risk,
+                    trusted=distance + risk,
+                    diagnostic=distance + risk,
+                    diagnostic_distance=distance,
                 )
 
         self.verified = nx.subgraph_view(self.states, filter_edge=lambda a, b: self.states[a][b]["verified"])
+        self.surveyed = nx.subgraph_view(self.states, filter_edge=lambda a, b: self.states[a][b]["surveyed"])
 
     def edge_decision(self, a: str, b: str) -> Decision | None:
         edge = GRAPH[a][b]
@@ -120,6 +138,9 @@ class PersonalRouter:
 
         hard = self.profile.hard
         kind = survey.get("kind")
+        evidence_decision = self.fixture_evidence(edge_blockers(edge))
+        if evidence_decision and not evidence_decision.uncertain:
+            return evidence_decision
         if not kind:
             return Decision(name, UNKNOWN, "has no clearance survey.")
         if kind in {"stairs", "escalator"} and not hard.stairs:
@@ -178,15 +199,37 @@ class PersonalRouter:
         missing.extend(key for key, value in required.items() if value is None)
         if missing:
             return Decision(name, UNKNOWN, "has no verified " + ", ".join(missing) + " measurement.")
-        return None
+        return evidence_decision
+
+    def fixture_evidence(self, features: tuple[str, ...]) -> Decision | None:
+        if self.evidence is None:
+            return None
+        findings = []
+        for feature in features:
+            state = self.evidence.state(feature)
+            if state in (None, InfrastructureState.VERIFIED):
+                continue
+            detail = {
+                InfrastructureState.UNAVAILABLE: "has a current simulated breakdown report.",
+                InfrastructureState.STALE: "has stale operational evidence. A current confirmation is needed.",
+                InfrastructureState.UNKNOWN: "has no simulated observation at this time.",
+                InfrastructureState.CONFLICTING: "has conflicting simulated reports.",
+            }[state]
+            findings.append(Decision(FEATURES[feature]["label"], "evidence_" + state.value, detail, feature, state.value))
+        return next((reason for reason in findings if not reason.uncertain), findings[0] if findings else None)
+
+    @staticmethod
+    def boarding_feature(destination: str, edge: dict) -> str | None:
+        survey = edge.get("survey") or {}
+        return survey.get("fixture") if survey.get("kind") == "lift_door" and destination.endswith("_cabin") else None
 
     def boarding_decision(self, a: str, b: str) -> Decision | None:
-        survey = GRAPH[a][b].get("survey") or {}
-        if survey.get("kind") == "lift_door" and b.endswith("_cabin"):
-            lift = survey.get("fixture")
-            if lift and not self.changes.get(lift, DEFAULTS[lift]):
-                return Decision(FEATURES[lift]["label"], "closed", "is closed in this scenario.")
-        return None
+        lift = self.boarding_feature(b, GRAPH[a][b])
+        if lift is None:
+            return None
+        if not self.changes.get(lift, DEFAULTS[lift]):
+            return Decision(FEATURES[lift]["label"], "closed", "is closed in this scenario.")
+        return self.fixture_evidence((lift,))
 
     def turn_decision(self, previous: str, node: str, following: str) -> Decision | None:
         angle = turning_angle(previous, node, following)
@@ -234,7 +277,7 @@ class PersonalRouter:
 
     def search(self, start: str, previous: str | None = None, *, preferred: bool = False, unknown: bool = False, objective: str | None = None):
         state = (previous, start)
-        graph = self.states if unknown else self.verified
+        graph = self.surveyed if objective in {"diagnostic", "diagnostic_distance"} else self.states if unknown else self.verified
         return nx.single_source_dijkstra(graph, state, weight=objective or ("cost" if preferred else "metres"))
 
     def best_paths(self, start: str, previous: str | None = None, preferred: bool = False) -> dict[str, list[State]]:
@@ -250,8 +293,8 @@ class PersonalRouter:
         weight = objective or ("cost" if preferred else "metres")
         key = (start, previous, walked, weight, unknown)
         if key not in self.journeys:
-            graph = self.states if unknown else self.verified
-            self.journeys[key] = explore(graph, (previous, start), walked, self.profile, self.changes, objective=weight)
+            graph = self.surveyed if objective in {"diagnostic", "diagnostic_distance"} else self.states if unknown else self.verified
+            self.journeys[key] = explore(graph, (previous, start), walked, self.profile, self.changes, objective=weight, evidence=self.evidence)
         return self.journeys[key]
 
     def reachable_nodes(self, start: str, *, unknown: bool = False) -> set[str]:
@@ -279,18 +322,18 @@ class PersonalRouter:
         }
 
     def choose(self, start: str, end: str, previous: str | None = None, walked: float = 0,
-               *, objective: str = "cost") -> dict | None:
+               *, objective: str = "cost", unknown: bool = False) -> dict | None:
         endurance = self.profile.endurance
         rests = []
         if start == end:
             nodes = [start]
         elif endurance.max_distance is not None or objective == "cost" and self.profile.preferences.prefer_seating:
-            arrival = self.journey(start, previous, walked, objective=objective).destinations.get(end)
+            arrival = self.journey(start, previous, walked, objective=objective, unknown=unknown).destinations.get(end)
             if arrival is None:
                 return None
             nodes, rests = itinerary(arrival, endurance)
         else:
-            _, paths = self.search(start, previous, objective=objective)
+            _, paths = self.search(start, previous, objective=objective, unknown=unknown)
             path = next((path for (_, node), path in paths.items() if node == end), None)
             if path is None:
                 return None
@@ -306,11 +349,30 @@ class PersonalRouter:
         rest_time = sum(stop["seconds"] for stop in rests)
         effort = sum(self.effort_cost(prior, a, b) for prior, a, b in zip([previous, *nodes], nodes, nodes[1:]))
         return result | {
+            **({"evidence": self.route_evidence(result["legs"], rests)} if self.evidence else {}),
             "effort": round(effort, 3),
             "rests": rests,
             "duration_seconds": round(travel + rest_time),
             "rest_seconds": rest_time,
         }
+
+    def route_evidence(self, legs: list[dict], rests: list[dict]) -> dict:
+        fixtures = [feature for leg in legs for feature in (*edge_blockers(leg), leg.get("boarding")) if feature]
+        fixtures.extend(stop["feature"] for stop in rests)
+        return self.evidence.summary(fixtures)
+
+    def uncertain_alternative(self, start: str, end: str, previous: str | None, walked: float, verified: dict | None):
+        if not self.evidence or not any(entry.state in UNCERTAIN_PENALTIES for entry in self.evidence.features.values()):
+            return None
+        candidate = self.choose(start, end, previous, walked, objective="diagnostic", unknown=True)
+        if candidate and candidate["evidence"]["status"] == "uncertain" and (verified is None or candidate["distance"] < verified["distance"]):
+            return candidate
+        # A verified path can win the risk-weighted diagnostic search. Still surface a shorter uncertain option.
+        if verified is not None:
+            candidate = self.choose(start, end, previous, walked, objective="diagnostic_distance", unknown=True)
+            if candidate and candidate["evidence"]["status"] == "uncertain" and candidate["distance"] < verified["distance"]:
+                return candidate
+        return None
 
     def endurance_decision(self, conventional: dict | None, walked: float) -> Decision | None:
         limit = self.profile.endurance.max_distance
@@ -345,10 +407,13 @@ class PersonalRouter:
             if ((prev, node) in reachable and (node, next_node) not in self.boarding_reasons
                     and self.edge_reasons[frozenset((node, next_node))] is None):
                 reasons.append(self.turn_reasons[(prev, node, next_node)])
+        if self.evidence:
+            reasons.extend(reason for reason in self.boarding_reasons.values() if reason.evidence_state)
         if limited or self.profile.preferences.prefer_seating:
             for site in RESTS.values():
-                if reason := suitability(site, self.profile, self.changes):
-                    reasons.append(Decision(FEATURES[site["feature"]]["label"], "rest_unsuitable", reason))
+                if reason := suitability(site, self.profile, self.changes, self.evidence):
+                    evidence_reason = self.fixture_evidence((site["feature"],))
+                    reasons.append(evidence_reason or Decision(FEATURES[site["feature"]]["label"], "rest_unsuitable", reason))
         return list(dict.fromkeys(reasons))
 
     def explanation(self, chosen: dict | None, conventional: dict | None, start: str,
@@ -390,7 +455,7 @@ class PersonalRouter:
             result += f" Fits the {metres(self.profile.endurance.max_distance)} walking limit without a rest."
         if self.profile.preferences.prefer_seating and not chosen["rests"]:
             seats = [FEATURES[RESTS[node]["feature"]]["label"] for node in dict.fromkeys(chosen["nodes"])
-                     if node in RESTS and suitability(RESTS[node], self.profile, self.changes) is None]
+                     if node in RESTS and suitability(RESTS[node], self.profile, self.changes, self.evidence) is None]
             if seats:
                 result += f" Passes suitable seating at {', '.join(seats)}."
         if explain_preferences and any(self.profile.preferences.model_dump().values()):
