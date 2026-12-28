@@ -12,6 +12,7 @@ after(() => vite.close())
 const { advance, atNode, currentRest, handoff, restProgress, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
 const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
+const { changedFixtures, disruptionEffect, remainingItinerary } = await vite.ssrLoadModule('/src/simulation/resilience.ts')
 const { nextInstruction } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
 
 const corridor = { from: 'west_south', to: 'west_ground', feature: 'west_corridor', distance: 4 }
@@ -153,4 +154,22 @@ test('partial walking and reroute egress count actual distance, while lift trave
   const cleared = advance({ ...moving, index: 0, progress: 0, legs: [clearance.prefix] }, 100, { west_corridor: false })
   assert.equal(cleared.walked, 3.5)
   assert.equal(advance({ ...onEdge(elevator, 0), walked: 3.5 }, 10, {}).walked, 3.5)
+})
+
+test('an entrance closure behind the visitor leaves the verified itinerary alone', () => {
+  const gate = { from: 'entrance', to: 'south', gate: 'main_entry', distance: 6.1, walking_distance: 6.1 }
+  const next = { ...corridor, from: 'south', to: 'west_south', walking_distance: 6 }
+  const legs = [gate, next].map(edge => ({ edge, from: 0, to: 1 }))
+  const motion = { ...atNode('south', 'entrance'), index: 1, legs, walked: 6.1 }
+  const affected = changedFixtures({}, { main_entry: false })
+  assert.deepEqual(affected, ['main_entry'])
+  const assessment = { failures: [{ last_use: 1, checks: [
+    { index: 0, recovery_features: ['main_entry'] },
+    { index: 1, recovery_features: ['east_lift'] },
+  ] }] }
+  assert.equal(disruptionEffect(motion, affected, assessment, 0), 'none')
+  assert.equal(disruptionEffect(motion, ['east_lift'], assessment, 0), 'fallback')
+  assert.equal(disruptionEffect(motion, ['west_corridor'], assessment, 0), 'primary')
+  assert.equal(disruptionEffect({ ...motion, index: 0 }, affected, assessment, 0), 'primary')
+  assert.equal(remainingItinerary(motion, { main_entry: false }).walked, 6.1)
 })
