@@ -1,6 +1,6 @@
 import { ArrowRight, GitBranch, Route, ShieldCheck, TriangleAlert, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { featureById } from '../simulation/mall'
+import { featureById, isMall } from '../simulation/mall'
 import { strategies, type FailureCheck } from '../simulation/resilience'
 import { hasCommunitySource } from '../simulation/community'
 import { EvidenceBadge } from './EvidencePanel'
@@ -33,7 +33,7 @@ export function ResiliencePanel({ showBenchmark }: { showBenchmark: () => void }
   return <section className="panel resilience-panel" aria-label="Journey resilience" aria-busy={loading}>
     <div className="resilience-heading">
       <div className="panel-heading"><span className="section-icon"><ShieldCheck size={17} /></span><h2>Journey resilience</h2></div>
-      <button className="resilience-button" onClick={showBenchmark}>View benchmark <ArrowRight size={14} /></button>
+      {isMall && <button className="resilience-button" onClick={showBenchmark}>View benchmark <ArrowRight size={14} /></button>}
     </div>
     {disruption && <div className={'incident-summary ' + disruption.status} aria-live="polite">
       <div><TriangleAlert size={16} /><strong>{disruption.features.map(id => featureById[id].label).join(', ')}</strong></div>
