@@ -1,7 +1,8 @@
+import { activeBuilding } from '../simulation/building'
 import mapping from '../../data/scanner-landmarks.json'
 import { addEvidence, type EvidenceInput, type ScanDisruption, type ScanInput } from '../simulation/evidence'
 
-export const scannerLandmarks: Record<string, string[]> = mapping
+export const scannerLandmarks: Record<string, string[]> = activeBuilding?.report_landmarks ?? mapping
 
 const rules = [
   ['Out of service', /\bout of service\b/],
