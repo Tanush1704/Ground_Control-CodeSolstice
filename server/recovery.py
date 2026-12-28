@@ -1,21 +1,19 @@
 """Request-local recovery from a visitor-confirmed mall checkpoint."""
 
-import json
-from pathlib import Path
 from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from .accessibility import Mobility
-from .endurance import RESTS, suitability
+from .endurance import suitability
 from .evidence import EvidenceSnapshot
-from .mall_graph import FEATURES, GRAPH
+from .mall_graph import building
 from .personalized import Restrictions
 from .resilience import Checkpoint, ResiliencePlanner, Strategy, validate_itinerary, why_no_recovery
 from .resilient_routes import itinerary_stops, routed
 
-LANDMARKS = json.loads((Path(__file__).resolve().parents[1] / "data" / "checkpoints.json").read_text())
+from .mall_graph import LANDMARKS
 Reason = Literal["missed", "blocked", "elevator", "rest", "turn", "unexpected"]
 
 
@@ -25,9 +23,9 @@ class Reports(BaseModel):
     heading_unknown: bool = False
 
     def restrictions(self, start: str, previous: str | None) -> Restrictions:
-        if any(not GRAPH.has_edge(a, b) for a, b in self.links):
+        if any(not building().graph.has_edge(a, b) for a, b in self.links):
             raise HTTPException(422, "A reported block must name a mall connection")
-        if any(not GRAPH.has_edge(a, b) or not GRAPH.has_edge(b, c) for a, b, c in self.turns):
+        if any(not building().graph.has_edge(a, b) or not building().graph.has_edge(b, c) for a, b, c in self.turns):
             raise HTTPException(422, "A reported turn must name connected approach and departure segments")
         return Restrictions(frozenset(frozenset(link) for link in self.links), frozenset(self.turns),
                             start if self.heading_unknown and previous is None else None)
@@ -43,18 +41,18 @@ class RecoveryInput(BaseModel):
 def checked_report(reason, affected, start, previous, changes, reports):
     changes = changes.copy()
     if reason == "blocked":
-        if not affected or not GRAPH.has_edge(start, affected):
+        if not affected or not building().graph.has_edge(start, affected):
             raise HTTPException(422, "Select the adjacent connection that is blocked")
         if not any({start, affected} == set(link) for link in reports.links):
             reports = reports.model_copy(update={"links": [*reports.links, (start, affected)]})
     if reason == "turn":
-        if previous is None or not affected or not GRAPH.has_edge(start, affected):
+        if previous is None or not affected or not building().graph.has_edge(start, affected):
             raise HTTPException(422, "Select the approach and departure of the turn")
         turn = (previous, start, affected)
         if turn not in reports.turns:
             reports = reports.model_copy(update={"turns": [*reports.turns, turn]})
     if reason == "elevator":
-        if not affected or FEATURES.get(affected, {}).get("type") != "elevator":
+        if not affected or building().features.get(affected, {}).get("type") != "elevator":
             raise HTTPException(422, "Select the elevator reported unavailable")
         changes[affected] = False
     return changes, reports
@@ -63,7 +61,7 @@ def checked_report(reason, affected, start, previous, changes, reports):
 def recover(request: RecoveryInput, profile: Mobility, start: str, end: str, previous: str | None,
             walked: float, changes: dict, evidence: EvidenceSnapshot | None, strategy: Strategy,
             reports: Reports, *, landmark_required=True):
-    if landmark_required and start not in LANDMARKS:
+    if landmark_required and start not in building().landmarks:
         raise HTTPException(422, "Confirm a catalogued landmark before requesting recovery")
     changes, reports = checked_report(request.reason, request.affected, start, previous, changes, reports)
     reports = reports.model_copy(update={"heading_unknown": previous is None})
@@ -75,7 +73,7 @@ def recover(request: RecoveryInput, profile: Mobility, start: str, end: str, pre
     if request.reason != "rest":
         if request.remaining:
             nodes = request.remaining
-            if nodes[0] != start or nodes[-1] != end or any(not GRAPH.has_edge(a, b) for a, b in zip(nodes, nodes[1:])):
+            if nodes[0] != start or nodes[-1] != end or any(not building().graph.has_edge(a, b) for a, b in zip(nodes, nodes[1:])):
                 raise HTTPException(422, "The remaining route must connect the confirmed landmark to the destination")
             plan = planner.describe_route(nodes, itinerary_stops(profile, nodes, request.rest_stops), previous)
             if not validate_itinerary(plan, planner, previous, walked):
@@ -90,7 +88,7 @@ def recover(request: RecoveryInput, profile: Mobility, start: str, end: str, pre
         explanation = "No verified suitable seat is reachable within your remaining walking distance."
 
     seats = []
-    for node, seat in RESTS.items():
+    for node, seat in building().rests.items():
         if suitability(seat, profile, changes, evidence):
             continue
         plan = engine.choose(start, node, previous, walked, "metres")
@@ -100,7 +98,7 @@ def recover(request: RecoveryInput, profile: Mobility, start: str, end: str, pre
         _, node, plan, seat = min(seats)
         stop = {"index": len(plan["legs"]), "node": node, "feature": seat["feature"], "seconds": profile.endurance.rest_seconds}
         plan = planner.describe_route(plan["nodes"], [*plan["rests"], stop], previous)
-        message = f"Rest at {FEATURES[seat['feature']]['label']}. Your walking allowance resets after the scheduled rest completes."
+        message = f"Rest at {building().features[seat['feature']]['label']}. Your walking allowance resets after the scheduled rest completes."
         if request.reason != "rest":
             message = "No verified route to the destination. " + explanation + " " + message
         return result | {"outcome": "rest", "rest_node": node, "message": message,
