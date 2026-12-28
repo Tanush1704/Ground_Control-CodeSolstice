@@ -380,3 +380,20 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
   .comparison-columns, .profile-comparison-header { display: grid; grid-template-columns: minmax(0, 1fr); }
   .profile-comparison-header .mobility-field { max-width: 220px; }
 }
+
+.endurance-demo { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 34px; margin-top: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); font-size: 12px; font-weight: 680; }
+.endurance-demo:hover { background: var(--lime-wash); border-color: var(--ink); }
+.endurance-demo svg:last-child { margin-left: auto; }
+.journey-estimate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 5px 0 0; color: var(--ink); font-size: 12px; }
+.journey-estimate span, .journey-rests li, .rest-progress, .rest-comparison { display: flex; align-items: center; gap: 6px; }
+.journey-rests { list-style: none; padding: 0; margin: 5px 0; }
+.journey-rests li { padding: 5px 6px; margin: 3px 0; border-radius: 5px; background: var(--violet-wash); color: var(--violet-ink); font-size: 11px; }
+.journey-rests b { margin-left: auto; white-space: nowrap; }
+.rest-progress { margin-bottom: 7px; color: var(--violet-ink); font-size: 12px; }
+.rest-controls > span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; }
+.rest-controls { margin-top: 1px; }
+.improvement-options { display: flex; flex-wrap: wrap; gap: 5px; }
+.seat-tag { color: var(--violet-ink); background: var(--lavender); }
+.seat-tag.planned { background: var(--lime); color: var(--ink); }
+.seat-tag.offline { background: var(--warning-wash); color: var(--warning-ink); }
+.map-legend > span > .rest-legend-icon { color: var(--violet-ink); fill: none; }
