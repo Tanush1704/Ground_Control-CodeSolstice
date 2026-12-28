@@ -23,7 +23,7 @@ function Dot({ position, color }: { position: Position; color: string }) {
   )
 }
 
-function Path({ route, floor, accessible, variant }: { route: Pick<Route, 'nodes'>; floor: SceneFloor; accessible: boolean; variant?: 'original' | 'preview' }) {
+function Path({ route, floor, accessible, variant }: { route: Pick<Route, 'nodes'>; floor: SceneFloor; accessible: boolean; variant?: 'original' | 'preview' | 'uncertain' }) {
   const parts: Position[][] = []
   let part: Position[] = []
   route.nodes.forEach((id, index) => {
@@ -41,8 +41,8 @@ function Path({ route, floor, accessible, variant }: { route: Pick<Route, 'nodes
     part.push([x - dz * scale, y, z + dx * scale])
   })
   if (part.length) parts.push(part)
-  const outer = variant === 'original' ? palette.warningInk : accessible ? palette.ink : palette.violetInk
-  const inner = variant === 'original' ? palette.coral : accessible ? palette.lime : palette.lavender
+  const outer = variant === 'original' || variant === 'uncertain' ? palette.warningInk : accessible ? palette.ink : palette.violetInk
+  const inner = variant === 'original' ? palette.coral : variant === 'uncertain' ? palette.lavender : accessible ? palette.lime : palette.lavender
   return parts.filter(segment => segment.length > 1).map((segment, index) => (
     <group key={index}>
       <Line points={segment} color={outer} lineWidth={accessible ? 8 : 6.6}
@@ -329,6 +329,7 @@ export function RouteLayers({ floor, navigation, metrics, first, showLabels, sho
       {navigation && <>
         {showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
         {showRoutes && disruption && <Path route={disruption.original} floor={floor} accessible={false} variant="original" />}
+        {showRoutes && showLabels && routes?.uncertain_alternative && <Path route={routes.uncertain_alternative} floor={floor} accessible={false} variant="uncertain" />}
         {showRoutes && routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
         {showRoutes && routes?.recovery_prefix && <RecoveryPrefix floor={floor} prefix={routes.recovery_prefix} />}
         {preview && <Path route={preview} floor={floor} accessible={false} variant="preview" />}
