@@ -1,3 +1,4 @@
+import type { ReportInput, ReportPage, ReportSubmission } from './community'
 import type { RecoveryOutcome, RecoveryReason, Reports } from './checkpoints'
 import type { Mobility } from './mobility'
 import type { Changes, RoutePair } from './mall'
@@ -37,7 +38,7 @@ export type AnalysisResult = {
   }
 }
 
-export type Scenario = { start: string; profile: Mobility; changes: Changes; evidence?: EvidenceInput }
+export type Scenario = { start: string; profile: Mobility; changes: Changes; evidence?: EvidenceInput; use_saved_reports?: boolean }
 
 type BenchmarkMetrics = {
   violations: number; recovery_m: number | null; additional_m: number | null; planning_ms: number
@@ -101,7 +102,28 @@ export const getRecovery = (data: JourneyRequest & {
 }, signal: AbortSignal) => post<{
   outcome: RecoveryOutcome; changes: Changes; reports: Reports; routes: RoutePair | null; rest_node: string | null; message: string
 }>('recovery', data, signal, ANALYSIS_TIMEOUT_MS)
-export const getEvidence = (input: EvidenceInput, signal?: AbortSignal) => post<EvidenceSnapshot>('evidence', input, signal)
+export const getEvidence = (input: EvidenceInput, signal?: AbortSignal, useSaved = false) =>
+  post<EvidenceSnapshot>(useSaved ? 'evidence?use_saved_reports=true' : 'evidence', input, signal)
+export type ReportEvaluation = {
+  as_of: string; passed: number; false_clears: number; violations: number
+  rows: {
+    label: string; fixture: string; expected_state: EvidenceState; state: EvidenceState | null
+    lift: string | null; matched: boolean; route_changed: boolean; duplicates: number; latency_ms: number
+  }[]
+}
+export const getReportEvaluation = (signal: AbortSignal) => getReportData<ReportEvaluation>('reports/evaluation', signal)
+export const getCommunityReports = (signal: AbortSignal) => getReportData<ReportPage>('reports?limit=12', signal)
+export const getCommunityEvidence = (signal: AbortSignal) => getReportData<EvidenceSnapshot>('reports/evidence', signal)
+export const saveCommunityReport = (input: ReportInput) => post<ReportSubmission>('reports', input)
+
+async function getReportData<T>(resource: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(apiOrigin + '/api/' + resource, {
+    cache: 'no-store', signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+  })
+  if (!response.ok) throw new Error('Community reports unavailable')
+  return response.json()
+}
+
 export const getAnalysis = (data: Scenario, signal?: AbortSignal) => post<AnalysisResult>('analysis', data, signal)
 
 
