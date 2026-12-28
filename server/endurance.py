@@ -53,12 +53,13 @@ class JourneySearch:
 
 
 def explore(graph: nx.DiGraph, start: State, initial_walked: float, profile: Mobility,
-            changes: dict[str, bool], *, preferred: bool) -> JourneySearch:
+            changes: dict[str, bool], *, objective: str) -> JourneySearch:
     endurance = profile.endurance
     limit = round(endurance.max_distance * 1000) if endurance.max_distance is not None else None
+    preferred = objective == "cost"
     prefer_seating = preferred and profile.preferences.prefer_seating
     available = {node: site for node, site in RESTS.items() if suitability(site, profile, changes) is None}
-    weight = "cost" if preferred else "metres"
+    weight = objective
     # More distance remaining can make a later connection possible, even after a longer detour.
     frontiers: dict[tuple[State, bool], list[Arrival]] = {}
     queue = []
