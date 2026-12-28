@@ -4,7 +4,7 @@ import type { Scenario } from './api'
 import { useSimulator } from './store'
 
 export function useScenarioData<T>(enabled: boolean, load: (settings: Scenario, signal?: AbortSignal) => Promise<T>) {
-  const { start, profile, changes } = useSimulator(useShallow(state => ({ start: state.start, profile: state.profile, changes: state.changes })))
+  const { start, profile, changes } = useSimulator(useShallow(state => ({ start: state.start, profile: state.mobility, changes: state.changes })))
   const [answer, setAnswer] = useState<{ key: string; data: T | null } | null>(null)
   const [retries, setRetries] = useState(0)
   const key = JSON.stringify([start, profile, changes, retries])
