@@ -101,7 +101,10 @@ export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed:
           {batches.map(([key, shapes]) => <Batch key={key} shapes={shapes} />)}
           {stone.map(shape => <FloorFinish key={shape.at.join(':')} shape={shape} />)}
           <MallSigns level={level} />
-          {level === 0 && <><RampVisual ramp={ramps.washroom_ramp} /><RestFurniture /></>}
+          {level === 0 && <><RampVisual ramp={ramps.washroom_ramp} /><RestFurniture />
+            <Block at={[-3, .48, 5.48]} size={[1.42, .96, .48]} color={palette.ink} />
+            <Sign label="ATRIUM RECEPTION" width={1.45} at={[-3, 1.24, 5.45]} facing={-1} />
+            <Sign label="ATRIUM RECEPTION" width={1.45} at={[-3, 1.24, 5.50]} /></>}
           {level === 1 && proposed && <RampVisual ramp={ramps.proposed_ramp} handrails />}
           {floor === 'building' && level === 1 && <SoffitLights />}
         </group>
