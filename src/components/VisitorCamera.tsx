@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Box3, MathUtils, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { makeFloor } from '../simulation/geometry'
-import { floorY, profiles, type CameraMode } from '../simulation/mall'
-import { legVector, motionPosition } from '../simulation/motion'
+import { floorY, mall, profiles, type CameraMode } from '../simulation/mall'
+import { currentRest, legVector, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 
 const walls = [0, 1].flatMap(floor => makeFloor(floor).filter(shape => shape.wall).map(shape => {
@@ -49,7 +49,9 @@ export function VisitorCamera({ mode }: { mode: CameraMode }) {
     const { motion } = state
     const leg = motion.legs[motion.index]
     const heading = leg ?? motion.legs[motion.index - 1]
-    const vector = heading ? legVector(heading) : { x: 0, z: -1 }
+    const stop = currentRest(motion)
+    const seat = stop && mall.restAreas.find(site => site.feature === stop.feature)
+    const vector = seat ? { x: seat.offset[0], z: seat.offset[1] } : heading ? legVector(heading) : { x: 0, z: -1 }
     const goalYaw = leg?.edge.elevator ? Math.PI - (mode === 'first' ? .2 : 0) : Math.hypot(vector.x, vector.z) > .01 ? Math.atan2(vector.x, -vector.z) : yaw.current
     const weight = reduced || !ready.current ? 1 : 1 - Math.exp(-10 * Math.min(.075, delta))
     const turn = Math.atan2(Math.sin(goalYaw - yaw.current), Math.cos(goalYaw - yaw.current))
@@ -62,8 +64,8 @@ export function VisitorCamera({ mode }: { mode: CameraMode }) {
     forward.set(Math.sin(yaw.current), 0, -Math.cos(yaw.current))
     if (mode === 'first') {
       view.position.copy(eye)
-      target.copy(eye).addScaledVector(forward, 4)
-      target.y -= .24
+      target.copy(eye).addScaledVector(forward, seat ? Math.hypot(...seat.offset) : 4)
+      target.y -= seat ? Math.max(.24, height - .68) : .24
     } else {
       goal.copy(eye).addScaledVector(forward, leg?.edge.elevator ? -.8 : -3.2)
       goal.y += leg?.edge.elevator ? .2 : .9
