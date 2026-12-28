@@ -7,7 +7,7 @@ from typing import Literal
 import networkx as nx
 
 from .accessibility import Mobility
-from .mall_graph import DEFAULTS, DESTINATIONS, FEATURES, GRAPH, NODES, encode_route, straight_line
+from .mall_graph import DEFAULTS, DESTINATIONS, FEATURES, GRAPH, NODES, closed_feature, encode_route, straight_line
 from .personalized import PersonalRouter
 
 Profile = Literal["pedestrian", "wheelchair", "elderly"]
@@ -29,8 +29,7 @@ CONSTRAINTS = {
 
 
 def rejection(edge: dict, profile: Profile | None, changes: dict[str, bool]) -> str | None:
-    feature = edge.get("elevator") or edge.get("feature")
-    if edge["obstacle"] or (feature and not changes.get(feature, DEFAULTS[feature])):
+    if edge["obstacle"] or closed_feature(edge, changes):
         return "closed"
     if profile is None:
         return None
@@ -109,6 +108,8 @@ def distances(start: str, profile: RoutingProfile | None, changes: dict[str, boo
 def feature_impacts(start: str, profile: RoutingProfile, changes: dict[str, bool], current: dict[str, float]) -> list[dict]:
     impacts = []
     for id_, feature in FEATURES.items():
+        if feature["type"] == "door" and not isinstance(profile, Mobility):
+            continue
         available = changes.get(id_, DEFAULTS[id_])
         alternate = distances(start, profile, changes | {id_: not available})
         good, bad = (current, alternate) if available else (alternate, current)
