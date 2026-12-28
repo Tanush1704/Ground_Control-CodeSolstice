@@ -1,7 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { InstancedMesh, Object3D } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { Group, InstancedMesh, Object3D } from 'three'
 import { makeFloor, type Shape } from '../simulation/geometry'
-import { floorY, type Floor, type Position } from '../simulation/mall'
+import { floorY, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
+import { motionPosition } from '../simulation/motion'
+import { useSimulator } from '../simulation/store'
 
 const floorGeometry = [makeFloor(0), makeFloor(1)].map(shapes => {
   const batches: Record<string, Shape[]> = {}
@@ -39,7 +42,7 @@ function Block({ at, size, color }: { at: Position; size: Position; color: strin
   return <mesh position={at} castShadow receiveShadow><boxGeometry args={size} /><meshStandardMaterial color={color} /></mesh>
 }
 
-function VerticalLinks({ floor }: { floor: Floor }) {
+function VerticalLinks({ floor }: { floor: SceneFloor }) {
   const y = floorY(1, floor)
   const count = 20
   return (
@@ -61,21 +64,53 @@ function VerticalLinks({ floor }: { floor: Floor }) {
   )
 }
 
-export function MallGeometry({ floor, proposed }: { floor: Floor; proposed: boolean }) {
+export function MallGeometry({ floor, proposed }: { floor: SceneFloor; proposed: boolean }) {
   const ramp = useMemo<Shape[]>(() => [
-    { kind: 'box', at: [-9.8, .055, 4.7], size: [3.4, .11, 1.4], color: '#8faf92' },
-    ...[-.68, .68].map((offset): Shape => ({ kind: 'box', at: [-9.8, .18, 4.7 + offset], size: [3.4, .19, .05], color: '#557d62' })),
+    { kind: 'box', at: [-9.8, .055, 4.03], size: [3.4, .11, 1.25], color: '#8faf92' },
+    ...[-.63, .63].map((offset): Shape => ({ kind: 'box', at: [-9.18, .18, 4.03 + offset], size: [2.16, .19, .05], color: '#557d62' })),
   ], [])
   return (
     <>
-      {floorGeometry.map((batches, level) => (floor === 'all' || floor === level) && (
+      {floorGeometry.map((batches, level) => (showsFloor(floor, level)) && (
         <group key={level} position-y={floorY(level, floor)}>
           {batches.map(shapes => <Batch key={shapes[0].kind + shapes[0].color} shapes={shapes} />)}
           {level === 1 && proposed && <Batch shapes={ramp.filter(shape => shape.color === '#8faf92')} />}
           {level === 1 && proposed && <Batch shapes={ramp.filter(shape => shape.color === '#557d62')} />}
         </group>
       ))}
-      {floor === 'all' && <VerticalLinks floor={floor} />}
+      {typeof floor !== 'number' && <VerticalLinks floor={floor} />}
+      <LiftPlatforms floor={floor} />
     </>
   )
+}
+
+function LiftPlatforms({ floor }: { floor: SceneFloor }) {
+  return <>{[-11, 11].map((x, index) =>
+    <LiftPlatform key={x} x={x} lift={index ? 'east_lift' : 'west_lift'} floor={floor} />,
+  )}</>
+}
+
+function LiftPlatform({ x, lift, floor }: { x: number; lift: string; floor: SceneFloor }) {
+  const resting = useRef<Group>(null)
+  const moving = useRef<Group>(null)
+  useFrame(() => {
+    const { motion } = useSimulator.getState()
+    const leg = motion.legs[motion.index]
+    const active = typeof floor !== 'number' && leg?.edge.elevator === lift
+    resting.current!.visible = !active
+    moving.current!.visible = active
+    if (active) moving.current!.position.y = motionPosition(motion, floor)[1] - .12
+  }, -.8)
+  return <>
+    <group ref={resting}>
+      {[0, 1].filter(level => showsFloor(floor, level)).map(level =>
+        <Block key={level} at={[x, floorY(level, floor) - .13, -2]} size={[1.78, .26, 1.32]} color="#bfd3c2" />,
+      )}
+    </group>
+    <group ref={moving} visible={false}>
+      <Block at={[x, -.13, -2]} size={[1.78, .26, 1.32]} color="#b1c9b7" />
+      <Block at={[x, 1, -2.62]} size={[1.78, 2, .13]} color="#c6d8cc" />
+      {[-.83, .83].map(side => <Block key={side} at={[x + side, .98, -2.05]} size={[.09, 1.96, 1.1]} color="#aec3b4" />)}
+    </group>
+  </>
 }
