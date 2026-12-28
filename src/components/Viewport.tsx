@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Box, ChevronDown, Crosshair, Layers3, Minus, Plus, Route, Scan, View, Video, Waypoints } from 'lucide-react'
+import { Box, ChevronDown, CircleAlert, CircleCheck, Crosshair, Flag, Layers3, Loader, Minus, Pause, Play, Plus, Route, Scan, View, Video, Waypoints } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { getHeatmap, type Metrics } from '../simulation/api'
 import type { CameraMode, Floor } from '../simulation/mall'
@@ -31,6 +31,7 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
   const overview = actualMode === 'overview'
   const sceneFloor = overview ? floor : 'building'
   const toggleView = () => setView(view === 'iso' ? 'top' : 'iso')
+  const StatusIcon = loading ? Loader : { running: Play, paused: Pause, ready: CircleCheck, arrived: Flag, blocked: CircleAlert }[status]
   const liveText = loading ? 'Updating route' : { running: 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
     <section className={'stage' + (overview ? '' : ' immersive')} aria-label="Mall viewport">
@@ -55,15 +56,15 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
         <button aria-pressed={heatmap} onClick={() => setHeatmap(!heatmap)}><Waypoints size={14} />Heatmap</button>
       </div>
       {heatmap && <HeatmapLegend data={heat.result} loading={heat.loading} error={heat.error} retry={heat.retry} />}
-      {navigation && <div className={'viewport-status ' + status} role="status"><span />{liveText}</div>}
+      {navigation && <div className={'viewport-status ' + status} role="status"><StatusIcon size={14} />{liveText}</div>}
       {!overview && <NavigationGuide />}
       {overview && <><div className="map-legend" aria-label="Map legend">
         {navigation && showRoutes && <>
-          <span><i className="legend-line green" />Accessible</span>
-          <span><i className="legend-line blue" />Conventional</span>
+          <span><i className="legend-line accessible" />Accessible</span>
+          <span><i className="legend-line conventional" />Conventional</span>
         </>}
-        {!navigation && <span><i className="legend-line amber" />Critical link</span>}
-        <span><i className="legend-line red" />Blocked</span>
+        {!navigation && <span><i className="legend-line critical" />Critical link</span>}
+        <span><CircleAlert size={13} />Blocked</span>
       </div>
       <div className="camera-tools">
         <button aria-label="Zoom in" title="Zoom in" onClick={() => camera('in')}><Plus size={18} /></button>
