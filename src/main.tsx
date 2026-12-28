@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
+import { CheckpointDemo } from './components/CheckpointDemo'
 import { Benchmark } from './components/Benchmark'
 import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
@@ -21,7 +22,8 @@ function App() {
   const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis' | 'benchmark'>('navigation')
   const [evidenceStep, setEvidenceStep] = useState<number | null>(null)
-  const [evidenceBenchmark, setEvidenceBenchmark] = useState(false)
+  const [benchmarkView, setBenchmarkView] = useState<'disruptions' | 'evidence' | 'checkpoints'>('disruptions')
+  const [checkpoints, setCheckpoints] = useState(false)
   const [resilienceStep, setResilienceStep] = useState<number | null>(null)
   const [compare, setCompare] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
@@ -36,6 +38,7 @@ function App() {
   useEffect(reset, [reset])
 
   function loadPreset() {
+    setCheckpoints(false)
     setEvidenceStep(null)
     setResilienceStep(null)
     setCompare(false)
@@ -47,6 +50,7 @@ function App() {
   }
 
   function loadEndurance() {
+    setCheckpoints(false)
     setEvidenceStep(null)
     setResilienceStep(null)
     useSimulator.getState().enduranceScenario()
@@ -59,6 +63,7 @@ function App() {
   }
 
   function loadResilience() {
+    setCheckpoints(false)
     setEvidenceStep(null)
     useSimulator.getState().resilienceScenario()
     setGuide(null)
@@ -71,9 +76,20 @@ function App() {
     requestAnimationFrame(() => document.querySelector('.resilience-demo-panel')?.scrollIntoView({ block: 'nearest' }))
   }
 
-  function showBenchmark(evidence = false) {
-    setEvidenceBenchmark(evidence)
+  function showBenchmark(view: typeof benchmarkView = 'disruptions') {
+    setBenchmarkView(view)
     setMode('benchmark')
+  }
+
+  function loadCheckpoints() {
+    loadPreset()
+    setGuide(null)
+    setCameraMode('first')
+    setCheckpoints(true)
+    const state = useSimulator.getState()
+    state.setSpeed(4)
+    state.setStrategy('shortest')
+    requestAnimationFrame(() => document.getElementById('checkpoint-demo-title')?.scrollIntoView({ block: 'nearest' }))
   }
 
   function loadEvidence() {
@@ -107,6 +123,7 @@ function App() {
   }, [resilienceStep])
 
   function openStep(step: number) {
+    setCheckpoints(false)
     const state = useSimulator.getState()
     if (state.status === 'running') state.play()
     const wrongVisitor = state.start !== mall.demo.start || state.end !== mall.demo.end || state.profile !== mall.demo.profile
@@ -204,9 +221,10 @@ function App() {
         {resilienceStep !== null && mode !== 'benchmark' && <ResilienceDemo step={resilienceStep}
           next={resilienceNext} close={() => setResilienceStep(null)} benchmark={() => showBenchmark()} />}
         {evidenceStep !== null && mode !== 'benchmark' && <EvidenceDemo step={evidenceStep}
-          setStep={setEvidenceStep} close={() => setEvidenceStep(null)} benchmark={() => showBenchmark(true)} />}
-        {mode === 'benchmark' ? <Benchmark showEvidence={evidenceBenchmark} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
-          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
+          setStep={setEvidenceStep} close={() => setEvidenceStep(null)} benchmark={() => showBenchmark('evidence')} />}
+        {checkpoints && navigation && <CheckpointDemo close={() => { useSimulator.getState().pause(); setCheckpoints(false) }} benchmark={() => showBenchmark('checkpoints')} />}
+        {mode === 'benchmark' ? <Benchmark initialView={benchmarkView} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
+          {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} loadCheckpoints={loadCheckpoints} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
