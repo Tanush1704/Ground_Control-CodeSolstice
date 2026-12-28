@@ -2,17 +2,20 @@ import { ArrowRight, GitBranch, Route, ShieldCheck, TriangleAlert, X } from 'luc
 import { useShallow } from 'zustand/react/shallow'
 import { featureById } from '../simulation/mall'
 import { strategies, type FailureCheck } from '../simulation/resilience'
+import { hasCommunitySource } from '../simulation/community'
 import { EvidenceBadge } from './EvidencePanel'
 import { useSimulator } from '../simulation/store'
 
 const delta = (value: number) => value === 0 ? '0 m' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1) + ' m'
 
 function Check({ item, preview }: { item: FailureCheck; preview: () => void }) {
+  const community = useSimulator(state => Object.keys(item.recovery_evidence?.features ?? {})
+    .some(id => hasCommunitySource(state.activeEvidenceSnapshot, id)))
   return <li className="fallback-check">
     <strong>{item.index === 0 ? 'From the planning point' : item.waypoint}</strong>
     {item.walking_since_rest > 0 && <span>{item.walking_since_rest.toFixed(1)} m since the last rest</span>}
     {item.recovery_distance !== null
-      ? <>{item.recovery_evidence?.status === 'verified' && <EvidenceBadge state="verified" />}<span>Verified fallback · {item.recovery_distance.toFixed(1)} m remaining · {delta(item.additional_distance ?? 0)}</span>
+      ? <>{item.recovery_evidence?.status === 'verified' && (community ? <small>Includes community evidence</small> : <EvidenceBadge state="verified" />)}<span>Verified fallback · {item.recovery_distance.toFixed(1)} m remaining · {delta(item.additional_distance ?? 0)}</span>
         <button onClick={preview}><Route size={13} /> Show fallback</button></>
       : <span className="fallback-warning">{item.reason}</span>}
   </li>
