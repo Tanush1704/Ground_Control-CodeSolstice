@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "python3 -m unittest discover -s server -v"
+    "test": "python3 -m unittest discover -s server -v && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",
