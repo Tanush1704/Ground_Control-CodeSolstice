@@ -10,7 +10,7 @@ from .benchmark import benchmark
 from .checkpoint_benchmark import checkpoint_benchmark
 from .evidence import EvidenceSnapshot, SimulationEvidence
 from .evidence_benchmark import evidence_benchmark
-from .mall_graph import FEATURES, GRAPH, NODES
+from .mall_graph import FEATURES, GRAPH, NODES, SCANNER_LANDMARKS
 from .routing import analysis, heatmap, route_pair
 from .settings import allowed_origins
 
@@ -70,6 +70,9 @@ def resolve_simulation(data: SimulationEvidence | None) -> EvidenceSnapshot | No
         return None
     if data.monitored - FEATURES.keys() or any(report.feature_id not in data.monitored for report in data.observations):
         raise HTTPException(status_code=422, detail="Evidence must reference monitored mall features")
+    for report in data.observations:
+        if report.scanner and report.feature_id not in SCANNER_LANDMARKS.get(report.scanner.landmark_id, []):
+            raise HTTPException(422, "A scanner report must match its confirmed infrastructure landmark")
     return EvidenceSnapshot.resolve(data)
 
 
