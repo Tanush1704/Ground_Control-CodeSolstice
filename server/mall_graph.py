@@ -6,6 +6,8 @@ from pathlib import Path
 
 import networkx as nx
 
+from .evidence import EvidenceSnapshot, InfrastructureState
+
 MALL = json.loads((Path(__file__).resolve().parents[1] / "data" / "mall.json").read_text())
 NODES = {node["id"]: node for node in MALL["nodes"]}
 FEATURES = {feature["id"]: feature for feature in MALL["features"]}
@@ -39,6 +41,11 @@ def edge_blockers(edge: dict) -> tuple[str, ...]:
 
 def closed_feature(edge: dict, changes: dict[str, bool]) -> str | None:
     return next((key for key in edge_blockers(edge) if not changes.get(key, DEFAULTS[key])), None)
+
+
+def feature_available(feature: str, changes: dict[str, bool], evidence: EvidenceSnapshot | None = None) -> bool:
+    state = evidence.state(feature) if evidence else None
+    return changes.get(feature, DEFAULTS[feature]) and state in (None, InfrastructureState.VERIFIED)
 
 
 def encode_leg(a: str, b: str) -> dict:
