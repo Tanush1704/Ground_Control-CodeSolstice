@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 from .accessibility import Mobility
 from .endurance import RESTS
+from .evidence import EvidenceSnapshot
 from .mall_graph import GRAPH
 from .resilience import ResiliencePlanner, Segment, Strategy, recovery_prefixes, validate_itinerary
 from .routing import route
@@ -15,12 +16,12 @@ class SegmentRequest(BaseModel):
 
 
 def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str | None, walked: float,
-           strategy: Strategy, segment: SegmentRequest | None):
-    engine = ResiliencePlanner(profile, changes)
+           strategy: Strategy, segment: SegmentRequest | None, evidence: EvidenceSnapshot | None = None):
+    engine = ResiliencePlanner(profile, changes, evidence)
     if segment is not None:
         if not GRAPH.has_edge(segment.source, segment.target):
             raise HTTPException(status_code=422, detail="The current segment must be a mall connection")
-        positions = list(recovery_prefixes(Segment(**segment.model_dump()), profile, changes, walked))
+        positions = list(recovery_prefixes(Segment(**segment.model_dump()), profile, changes, walked, evidence))
         if not positions:
             return {"conventional": None, "accessible": None, "recovery_prefix": None,
                     "explanation": "No verified recovery from this position. Turning clearance or remaining walking endurance rules out clearing this segment.",
@@ -47,14 +48,17 @@ def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str
         "explanation": planner.explanation(plan, reference, start, end, previous, walked, explain_preferences=strategy == "balanced"),
         "exclusions": [reason.payload() for reason in dict.fromkeys(reasons)],
         "recovery_prefix": prefix,
+        **({"uncertain_alternative": planner.uncertain_alternative(start, end, previous, walked, plan)} if evidence else {}),
     }
+    if evidence and result["uncertain_alternative"] is not None and plan is None:
+        result["explanation"] += " A possible route depends on uncertain environmental evidence."
     if prefix and prefix["to"] == 0 and plan:
         result["explanation"] = "Reverse to the previous waypoint using verified turning clearance. " + result["explanation"] if not prefix["exitOnly"] else result["explanation"]
     return result
 
 
 def locked_fallbacks(profile: Mobility, nodes: list[str], changes: dict, previous: str | None, walked: float,
-                     rests: dict[int, str], strategy: Strategy):
+                     rests: dict[int, str], strategy: Strategy, evidence: EvidenceSnapshot | None = None):
     if any(not GRAPH.has_edge(a, b) for a, b in zip(nodes, nodes[1:])) or (previous and not GRAPH.has_edge(previous, nodes[0])):
         raise HTTPException(status_code=422, detail="The remaining itinerary must follow the mall graph")
     stops = []
@@ -62,7 +66,7 @@ def locked_fallbacks(profile: Mobility, nodes: list[str], changes: dict, previou
         if not 0 <= index < len(nodes) or RESTS.get(nodes[index], {}).get("feature") != feature:
             raise HTTPException(status_code=422, detail="A scheduled rest must be at the matching approach")
         stops.append({"index": index, "node": nodes[index], "feature": feature, "seconds": profile.endurance.rest_seconds})
-    engine = ResiliencePlanner(profile, changes)
+    engine = ResiliencePlanner(profile, changes, evidence)
     planner = engine.planner()
     plan = planner.describe_route(nodes, sorted(stops, key=lambda stop: stop["index"]), previous)
     if validate_itinerary(plan, planner, previous, walked):
