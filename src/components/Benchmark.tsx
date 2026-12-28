@@ -1,27 +1,35 @@
 import { ArrowLeft, BarChart3, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { EvidenceBenchmark } from './EvidenceBenchmark'
 import { getBenchmark, type BenchmarkResult } from '../simulation/api'
 
 const show = (value: number | null, unit: string) => value === null ? '—' : value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + unit
 
-export function Benchmark({ onBack }: { onBack: () => void }) {
+export function Benchmark({ onBack, showEvidence = false }: { onBack: () => void; showEvidence?: boolean }) {
+  const [evidence, setEvidence] = useState(showEvidence)
   const [revision, setRevision] = useState(0)
   const [answer, setAnswer] = useState<{ revision: number; data: BenchmarkResult | null }>()
   const data = answer?.revision === revision ? answer.data : undefined
 
   useEffect(() => {
+    if (evidence) return
     const controller = new AbortController()
     getBenchmark(controller.signal)
       .then(data => { if (!controller.signal.aborted) setAnswer({ revision, data }) })
       .catch(() => { if (!controller.signal.aborted) setAnswer({ revision, data: null }) })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, evidence])
 
-  return <section className="panel benchmark" aria-label="Routing benchmark" aria-busy={data === undefined}>
+  return <section className="panel benchmark" aria-label="Routing benchmark" aria-busy={!evidence && data === undefined}>
     <div className="resilience-heading">
       <div className="panel-heading"><span className="section-icon"><BarChart3 size={19} /></span><h2>Routing benchmark</h2></div>
       <button className="resilience-button" onClick={onBack}><ArrowLeft size={14} /> Simulator</button>
     </div>
+    <div className="benchmark-mode" aria-label="Benchmark views">
+      <button className="resilience-button" aria-pressed={!evidence} onClick={() => setEvidence(false)}>Disruptions</button>
+      <button className="resilience-button" aria-pressed={evidence} onClick={() => setEvidence(true)}>Evidence</button>
+    </div>
+    {evidence ? <EvidenceBenchmark /> : <>
     <p>Each strategy runs the same synthetic mall scenarios. Recovery succeeds when the planned walk to the disruption and the remaining route satisfy the visitor’s physical and endurance constraints.</p>
     <div className="benchmark-toolbar">
       <b>{data ? `${data.scenarios.length} simulated disruptions` : 'Fixed simulated disruptions'}</b>
@@ -56,6 +64,7 @@ export function Benchmark({ onBack }: { onBack: () => void }) {
           </table>
         </div>
       </details>
+    </>}
     </>}
   </section>
 }
