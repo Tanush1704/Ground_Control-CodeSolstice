@@ -6,6 +6,7 @@ import {
 import { useShallow } from 'zustand/react/shallow'
 import { getAnalysis, type FeatureImpact } from '../simulation/api'
 import { defaultFeatures, features, nodes, profiles, type Feature } from '../simulation/mall'
+import { EvidenceBadge } from './EvidencePanel'
 import { MobilitySettings } from './MobilitySettings'
 import { useSimulator } from '../simulation/store'
 import { useScenarioData } from '../simulation/useScenarioData'
@@ -151,7 +152,7 @@ export function Dependencies({ result, loading }: AnalysisProps) {
   const impacts = result?.current.impacts ?? []
   const [selected, setSelected] = useState<string | null>(null)
   const endurance = useSimulator(state => state.mobility.endurance.max_distance !== null)
-  const shown = impacts.filter(feature => feature.type === 'elevator' || feature.lost.length ||
+  const shown = impacts.filter(feature => feature.type === 'elevator' || feature.evidence_state || feature.lost.length ||
     !feature.available && !isProposal(feature.type) && (endurance || !isRestArea(feature.type)))
   return (
     <section className="panel dependencies" aria-label="Infrastructure dependencies" aria-busy={loading}>
@@ -168,7 +169,7 @@ export function Dependencies({ result, loading }: AnalysisProps) {
             <span className={'dependency-icon ' + (feature.available ? '' : 'negative')}><Icon size={16} /></span>
             <span><strong>{feature.label}</strong><small>{impactText(feature)}</small></span>
             <span className={'dependency-status ' + (!feature.available ? 'negative' : '')}>
-              {feature.available ? (feature.lost.length ? 'Critical' : 'Available') : featureStatus[feature.type][1]}
+              {feature.evidence_state ? <EvidenceBadge state={feature.evidence_state} /> : feature.available ? (feature.lost.length ? 'Critical' : 'Available') : featureStatus[feature.type][1]}
             </span>
             <ChevronDown size={15} className="dependency-chevron" />
           </button>
