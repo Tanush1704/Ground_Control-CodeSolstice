@@ -5,12 +5,12 @@ import {
 import { useShallow } from 'zustand/react/shallow'
 import { EvidenceBadge } from './EvidencePanel'
 import { MobilitySettings } from './MobilitySettings'
-import { duration, featureById, nodes } from '../simulation/mall'
+import { duration, featureById, isMall, nodes } from '../simulation/mall'
 import { currentRest } from '../simulation/motion'
 import { strategies, type Strategy } from '../simulation/resilience'
 import { useSimulator } from '../simulation/store'
 
-const stops = Object.values(nodes).filter(node => node.kind && node.kind !== 'lift')
+const stops = Object.values(nodes).filter(node => isMall ? node.kind && node.kind !== 'lift' : node.kind === 'entrance' || node.destination)
 const metres = (value: number) => Number.isInteger(value) ? value + ' m' : value.toFixed(1) + ' m'
 
 export function Planner({ compare, toggleCompare, loadEndurance, loadResilience, loadEvidence, loadCheckpoints, loadScanner }: { compare: boolean; toggleCompare: () => void; loadEndurance: () => void; loadResilience: () => void; loadEvidence: () => void; loadCheckpoints: () => void; loadScanner: (demo: boolean) => void }) {
@@ -66,12 +66,12 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         <button className="compare-toggle" aria-expanded={compare} aria-controls="profile-comparison-slot" onClick={toggleCompare}>
           <GitCompareArrows size={15} /> Compare profiles <ChevronDown size={14} />
         </button>
-        <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>
-        <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>
-        <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>
-        <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>
+        {isMall && <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>}
         <button className="endurance-demo" onClick={() => loadScanner(false)}><Camera size={15} /> Accessibility scanner <ArrowRight size={14} /></button>
-        <button className="endurance-demo" onClick={() => loadScanner(true)}><ScanLine size={15} /> See it. Report it. Reroute. <ArrowRight size={14} /></button>
+        {isMall && <button className="endurance-demo" onClick={() => loadScanner(true)}><ScanLine size={15} /> See it. Report it. Reroute. <ArrowRight size={14} /></button>}
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
