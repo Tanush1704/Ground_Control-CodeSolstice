@@ -1,0 +1,73 @@
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+from .accessibility import Mobility
+from .endurance import RESTS
+from .mall_graph import GRAPH
+from .resilience import ResiliencePlanner, Segment, Strategy, recovery_prefixes, validate_itinerary
+from .routing import route
+
+
+class SegmentRequest(BaseModel):
+    source: str
+    target: str
+    progress: float = Field(gt=0, lt=1, allow_inf_nan=False)
+
+
+def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str | None, walked: float,
+           strategy: Strategy, segment: SegmentRequest | None):
+    engine = ResiliencePlanner(profile, changes)
+    if segment is not None:
+        if not GRAPH.has_edge(segment.source, segment.target):
+            raise HTTPException(status_code=422, detail="The current segment must be a mall connection")
+        positions = list(recovery_prefixes(Segment(**segment.model_dump()), profile, changes, walked))
+        if not positions:
+            return {"conventional": None, "accessible": None, "recovery_prefix": None,
+                    "explanation": "No verified recovery from this position. Turning clearance or remaining walking endurance rules out clearing this segment.",
+                    "exclusions": []}
+    else:
+        positions = [(start, previous, walked, None)]
+
+    # Prefer to keep moving toward the planned waypoint. Reverse only when continuing has no verified recovery.
+    for start, previous, walked, prefix in positions:
+        plan, assessment = engine.recommend(start, end, previous, walked, strategy)
+        if plan:
+            break
+    else:
+        start, previous, walked, prefix = positions[0]
+        assessment = None
+    reference = route(start, end, None, changes)
+    planner = engine.planner()
+    reasons = planner.decisions_on(reference["nodes"], previous) if reference else []
+    if endurance := planner.endurance_decision(reference, walked):
+        reasons.append(endurance)
+    reasons += planner.exclusions(start, previous, walked)
+    result = {
+        "conventional": reference, "accessible": plan, "resilience": assessment,
+        "explanation": planner.explanation(plan, reference, start, end, previous, walked, explain_preferences=strategy == "balanced"),
+        "exclusions": [reason.payload() for reason in dict.fromkeys(reasons)],
+        "recovery_prefix": prefix,
+    }
+    if prefix and prefix["to"] == 0 and plan:
+        result["explanation"] = "Reverse to the previous waypoint using verified turning clearance. " + result["explanation"] if not prefix["exitOnly"] else result["explanation"]
+    return result
+
+
+def locked_fallbacks(profile: Mobility, nodes: list[str], changes: dict, previous: str | None, walked: float,
+                     rests: dict[int, str], strategy: Strategy):
+    if any(not GRAPH.has_edge(a, b) for a, b in zip(nodes, nodes[1:])) or (previous and not GRAPH.has_edge(previous, nodes[0])):
+        raise HTTPException(status_code=422, detail="The remaining itinerary must follow the mall graph")
+    stops = []
+    for index, feature in rests.items():
+        if not 0 <= index < len(nodes) or RESTS.get(nodes[index], {}).get("feature") != feature:
+            raise HTTPException(status_code=422, detail="A scheduled rest must be at the matching approach")
+        stops.append({"index": index, "node": nodes[index], "feature": feature, "seconds": profile.endurance.rest_seconds})
+    engine = ResiliencePlanner(profile, changes)
+    planner = engine.planner()
+    plan = planner.describe_route(nodes, sorted(stops, key=lambda stop: stop["index"]), previous)
+    if validate_itinerary(plan, planner, previous, walked):
+        return None
+    shortest = engine.choose(nodes[0], nodes[-1], previous, walked, "metres")
+    if shortest is None:
+        return None
+    return engine.report(plan, engine.evaluate(plan, previous, walked), shortest, 1, strategy)
