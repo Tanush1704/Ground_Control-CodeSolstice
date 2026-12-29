@@ -114,6 +114,34 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.request("account/profile", cookie=restored))[2], PROFILE)
         self.assertEqual((await self.request("account/profile", cookie=bob))[2], modified)
 
+    async def test_custom_profile_round_trip_and_invalid_edit_preserves_saved_values(self):
+        cookie, session, _ = await self.account()
+        csrf = session["csrf_token"]
+        custom = {**PRESETS["pedestrian"].model_dump(mode="json"), "custom": True}
+        custom["hard"].update(width=0.81, passage=1.16, turning=1.8, stairs=False, surfaces=["rubber"])
+        custom["endurance"].update(max_distance=34, speed=0.55, rest_seconds=80, rest_requirement="aid_space")
+        custom["preferences"].update(prefer_seating=True)
+        path = "account/profile"
+        self.assertEqual((await self.request(path, "PUT", custom, cookie=cookie, csrf=csrf))[2], custom)
+        invalid = {**custom, "hard": {**custom["hard"], "width": 0}}
+        self.assertEqual((await self.request(path, "PUT", invalid, cookie=cookie, csrf=csrf))[0], 422)
+        self.assertEqual((await self.request(path, "GET", cookie=cookie, csrf=csrf))[2], custom)
+        restored, second, _ = await self.account(ALICE, "login", 200, cookie=cookie)
+        self.assertEqual((await self.request(path, "GET", cookie=restored, csrf=second["csrf_token"]))[2], custom)
+
+    async def test_stale_editor_cannot_read_or_overwrite_a_different_accounts_profile(self):
+        alice, a, _ = await self.account()
+        bob, b, _ = await self.account(BOB, cookie=alice)
+        path = "account/profile"
+        bob_profile = PRESETS["scooter"].model_dump(mode="json")
+        self.assertEqual((await self.request(path, "PUT", bob_profile, cookie=bob, csrf=b["csrf_token"]))[0], 200)
+        status, _, body = await self.request(path, cookie=bob, csrf=a["csrf_token"])
+        self.assertEqual(status, 403)
+        self.assertNotIn("hard", body)
+        self.assertEqual((await self.request(path, "PUT", PROFILE, cookie=bob, csrf=a["csrf_token"]))[0], 403)
+        self.assertEqual((await self.request(path, cookie=bob, csrf=b["csrf_token"]))[2], bob_profile)
+        self.assertEqual((await self.request(path, cookie=alice))[0], 401)
+
     async def test_writes_require_correct_origin_intent_and_session_csrf(self):
         alice, session, _ = await self.account()
         _, other, _ = await self.account(BOB)
