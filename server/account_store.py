@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from .accessibility import Mobility
 
@@ -80,6 +80,7 @@ class AccountRepository(Protocol):
     def revoke(self, session: str) -> None: ...
     def profile(self, account_id: int) -> AccountMobility | None: ...
     def save_profile(self, account_id: int, profile: AccountMobility) -> None: ...
+    def delete_profile(self, account_id: int) -> None: ...
     def journeys(self, account_id: int) -> list[JourneySummary]: ...
     def remember(self, account_id: int, journey: JourneySummary) -> None: ...
     def clear_journeys(self, account_id: int) -> None: ...
@@ -111,7 +112,7 @@ class SQLiteAccounts:
                         db.execute(f"PRAGMA user_version = {index + 1}")
                     db.commit()
                 yield db
-        except (OSError, sqlite3.Error) as error:
+        except (OSError, sqlite3.Error, ValidationError) as error:
             raise AccountStoreUnavailable("Account storage is temporarily unavailable") from error
 
     @staticmethod
@@ -158,6 +159,11 @@ class SQLiteAccounts:
         with self.connect() as db:
             db.execute("""INSERT INTO profiles VALUES (?, ?)
                 ON CONFLICT(account_id) DO UPDATE SET mobility = excluded.mobility""", (account_id, profile.model_dump_json()))
+
+    def delete_profile(self, account_id):
+        with self.connect() as db:
+            db.execute("DELETE FROM profiles WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM journeys WHERE account_id = ?", (account_id,))
 
     def journeys(self, account_id):
         with self.connect() as db:
