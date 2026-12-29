@@ -39,7 +39,7 @@ function PlaceSearch({ origin, value, change, disabled }: {
       aria-expanded={filter !== null} aria-controls={list} disabled={disabled} placeholder={'Search ' + label.toLowerCase()}
       aria-activedescendant={filter !== null && results[cursor] ? list + '-' + results[cursor].id : undefined}
       value={filter ?? place(value)}
-      onFocus={() => { setFilter(''); setCursor(0) }} onClick={() => { if (filter === null) setFilter('') }}
+      onFocus={() => { setFilter(''); setCursor(0) }} onClick={() => { if (filter === null) { setFilter(''); setCursor(0) } }}
       onChange={event => { setFilter(event.target.value); setCursor(0) }}
       onBlur={() => setFilter(null)}
       onKeyDown={event => {
@@ -58,8 +58,8 @@ function PlaceSearch({ origin, value, change, disabled }: {
       }} />
     <ul id={list} role="listbox" aria-label={label + ' choices'} hidden={filter === null}>
       {results.map((node, index) => <li key={node.id} id={list + '-' + node.id} role="option" aria-selected={cursor === index}
-        onMouseDown={event => event.preventDefault()} onClick={() => choose(node.id)}>{place(node.id)}</li>)}
-      {!results.length && <li role="presentation">No matching places</li>}
+        onPointerDown={event => event.preventDefault()} onClick={() => choose(node.id)}>{place(node.id)}</li>)}
+      {!results.length && <li role="presentation"><span role="status">No matching places</span></li>}
     </ul>
   </div>
 }
@@ -174,6 +174,7 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
   function navigate() {
     if (status === 'ready') {
       setCamera('first')
+      document.querySelector<HTMLElement>('.visitor .stage')?.focus()
       void history('POST', { start, end })
     }
     play()
@@ -181,7 +182,7 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
 
   return <main className="workspace visitor">
     <div className="intro">
-      <h1>Welcome, {session.email.split('@')[0]}</h1>
+      <div><span className="mode-label">User Mode</span><h1>Welcome, {session.email.split('@')[0]}</h1></div>
       <button className="profile-settings" onClick={settings}><Settings2 size={17} />{profileLabel(profile)} · Profile settings</button>
     </div>
     <div className="visitor-layout">
