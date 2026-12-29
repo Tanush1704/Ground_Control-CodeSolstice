@@ -161,7 +161,7 @@ export function AccountAccess() {
     <header className="app-header">
       <div className="visitor-header">
         <Brand />
-        <a className="mode-link" href="?mode=demo">Explore simulator</a>
+        <a className="mode-link" href="?mode=judge">Judge Mode</a>
         <button ref={opener} className="demo-button account-entry" onClick={open}>
       <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
         </button>
@@ -175,7 +175,7 @@ export function AccountAccess() {
           <p>Find indoor routes that fit your mobility needs, from doorway clearance to rest stops.</p>
           <div className="account-actions">
             <button className="primary-button" onClick={open}>Sign in or register</button>
-            <a className="demo-button" href="?mode=demo">Continue as guest</a>
+            <a className="demo-button" href="?mode=judge">Continue as guest</a>
           </div>
         </main>}
     <dialog ref={dialog} className={view === 'account' ? 'account-dialog with-profile' : 'account-dialog'} aria-labelledby="account-title" aria-describedby="account-description"
@@ -217,7 +217,7 @@ export function AccountAccess() {
           <button form="account-form" type="submit" className="primary-button" disabled={pending}>
             {pending ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
           </button>
-          <button className="account-secondary" disabled={pending} onClick={() => location.assign('?mode=demo')}>Continue as guest</button>
+          <button className="account-secondary" disabled={pending} onClick={() => location.assign('?mode=judge')}>Continue as guest</button>
         </div>
         <button className="account-switch" disabled={pending} onClick={() => changeView(register ? 'login' : 'register')}>
           {register ? 'Already have an account? Sign in' : 'New to GroundControl? Create an account'}
