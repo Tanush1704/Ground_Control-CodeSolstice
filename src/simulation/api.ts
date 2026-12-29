@@ -76,7 +76,7 @@ export const getBenchmark = (signal: AbortSignal) => fetchBenchmark<BenchmarkRes
 export const getEvidenceBenchmark = (signal: AbortSignal) => fetchBenchmark<EvidenceBenchmarkResult>('benchmark/evidence', signal)
 
 async function fetchBenchmark<T>(resource: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(apiOrigin + '/api/' + resource, { signal: AbortSignal.any([signal, AbortSignal.timeout(ANALYSIS_TIMEOUT_MS)]) })
+  const response = await fetch(apiOrigin + '/api/' + resource, { credentials: 'omit', signal: AbortSignal.any([signal, AbortSignal.timeout(ANALYSIS_TIMEOUT_MS)]) })
   if (!response.ok) throw new Error('Benchmark unavailable')
   return response.json()
 }
@@ -87,7 +87,7 @@ export class BuildingRevisionError extends Error {
 
 async function post<T>(resource: string, data: object, signal?: AbortSignal, timeoutMs = 8_000): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
-    method: 'POST',
+    method: 'POST', credentials: 'omit',
     headers: { 'Content-Type': 'application/json', ...buildingHeaders() },
     body: JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
@@ -122,7 +122,7 @@ export const saveCommunityReport = (input: ReportInput) => post<ReportSubmission
 
 async function getReportData<T>(resource: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
-    cache: 'no-store', headers: buildingHeaders(), signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
+    cache: 'no-store', credentials: 'omit', headers: buildingHeaders(), signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]),
   })
   if (response.status === 409) throw new BuildingRevisionError()
   if (!response.ok) throw new Error('Community reports unavailable')
