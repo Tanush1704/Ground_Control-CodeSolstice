@@ -74,3 +74,40 @@ test('polling keeps unaffected navigation intact and replans with the same live 
   assert.equal(request.previous, motion.previous)
   assert.deepEqual(request.segment, { source: leg.from, target: leg.to, progress: .2 })
 })
+
+test('personal routing applies saved requirements, rechecks edits in place and clears state on sign-out', async t => {
+  const initial = useSimulator.getInitialState()
+  const personal = { ...initial.mobility, hard: { ...initial.mobility.hard, passage: 1.13 },
+    endurance: { ...initial.mobility.endurance, max_distance: 30 } }
+  const edited = { ...personal, hard: { ...personal.hard, passage: 1.24 } }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body), credentials: options.credentials, signal: options.signal })
+    return Response.json({ conventional: null, accessible: null, explanation: 'No path.' })
+  })
+  t.after(() => useSimulator.getState().disposePersonal())
+  useSimulator.getState().beginPersonal(personal)
+  assert.equal(requests[0].credentials, 'omit')
+  assert.equal(requests[0].body.use_saved_reports, true)
+  assert.deepEqual(requests[0].body.profile, personal)
+  useSimulator.setState({ motion, status: 'paused', confirmed: 'west_ground' })
+  useSimulator.getState().revisePersonal(edited)
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0].signal.aborted, true)
+  assert.deepEqual(requests[1].body.profile, edited)
+  assert.equal(requests[1].body.walked, motion.walked)
+  assert.equal(requests[1].body.segment.progress, motion.progress)
+  useSimulator.getState().disposePersonal()
+  assert.equal(requests[1].signal.aborted, true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(useSimulator.getState(), initial)
+})
+
+test('personal evidence uses current time without changing the fixed Judge clock', async () => {
+  const { evidenceParameters } = await vite.ssrLoadModule('/src/simulation/store.ts')
+  const input = { as_of, monitored: ['west_lift'], observations: [] }
+  const before = Date.now()
+  const actual = evidenceParameters({ personal: true, evidence: input, useSavedReports: true })
+  assert.ok(Date.parse(actual.evidence.as_of) >= before && Date.parse(actual.evidence.as_of) <= Date.now())
+  assert.equal(evidenceParameters({ personal: false, evidence: input, useSavedReports: false }).evidence.as_of, as_of)
+})
