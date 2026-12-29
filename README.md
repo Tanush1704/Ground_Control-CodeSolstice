@@ -45,6 +45,16 @@ The same routing engine serves both modes. Judge Mode uses device-local demo edi
 
 In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Judge Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
 
+## V6 · Privacy and production requirements
+
+**Account → Delete mobility profile → Delete profile and history** removes saved measurements, preferences and journeys together. It ends the current simulated trip. Sign-in credentials and shared reports remain. Use **Clear history** to keep the profile. Server sessions expire after seven days and expired rows are pruned on subsequent sign-ins. Throttling buckets are hashed and pruned on subsequent attempts after 15 minutes. Database backups need a separate expiry policy.
+
+Use a single HTTPS application origin, proxy account requests without changing Host, trust forwarded scheme and client address only from a configured reverse proxy, and apply request size limits. Configure `GROUNDCONTROL_ACCOUNT_ORIGIN` for the exact origin. Set `VITE_API_BASE_URL` only for a separate public simulation API, and restrict `GROUNDCONTROL_CORS_ORIGINS` to the intended frontend. Account requests always use the same origin. Exclude request bodies, cookies and CSRF headers from logs. Only serve the built dist directory. Existing cloud files target earlier releases.
+
+Keep `GROUNDCONTROL_ACCOUNT_DB`, `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_REPORT_DB` on separate private paths outside served directories on persistent disk. Include the judge subdirectory and per-building files in backup plans. SQLite is for one host with modest write concurrency. Multiple replicas need a shared transactional store such as PostgreSQL, versioned migrations, unique report constraints, coordinated throttling, a tested data transfer and restore drills.
+
+This is a local demonstration. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. The public catalog and public report APIs also need write authorization, abuse prevention, moderation and retention rules before real-world use. The Judge header selects simulation data and is not an authorization credential. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
+
 ## V5 building integration
 
 Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
