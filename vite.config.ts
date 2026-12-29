@@ -40,7 +40,11 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    server: { proxy },
+    server: {
+      proxy,
+      // Preserve Vite's defaults when extending the deny list.
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/.groundcontrol/**', '**/*.{sqlite,sqlite3,db}*'] },
+    },
     preview: { proxy },
   }
 })
