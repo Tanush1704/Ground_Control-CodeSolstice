@@ -23,7 +23,7 @@ function Result({ result, profile, showRoute, showHeatmap }: {
     <p className={reachable ? 'comparison-route' : 'comparison-route danger'}>
       {reachable ? <Route size={16} /> : <CircleAlert size={16} />}
       <strong>{routes.accessible ? routes.accessible.distance.toFixed(1) + ' m' : 'No verified route'}</strong>
-      {[...liftNames].map(id => <span key={id}>{id === 'west_lift' ? 'West elevator' : 'East elevator'}</span>)}
+      {[...liftNames].map(id => <span key={id}>{id && featureById[id]?.label}</span>)}
     </p>
     <p className="mobility-hint">{routes.explanation}</p>
     {itinerary?.evidence?.status === 'verified' && <p className="mobility-hint"><EvidenceBadge state="verified" /> Monitored fixtures</p>}
