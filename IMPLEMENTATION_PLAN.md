@@ -140,3 +140,9 @@ Store structured reports in SQLite through the standard library. The repository 
 - [x] Phase G · Verified 126 Python and 29 Node tests, TypeScript, production build, Chrome workflows, multiple screen widths and previous Git references.
 
 The permanent final-stage requirement dated 18 December 2026 still applies.
+
+### V6 release handoff
+
+This branch tracks the V6.0.0 source checkpoint in individual file commits. No publication is part of this release. Retain earlier tags and the existing cloud services.
+
+For a future pilot, prioritise ownership verification, recovery, full account erasure and retention policy, trusted building and report permissions, accessibility field tests and persistent hosting. The profile removal control clears measurements and journey history. It does not delete the login account.
