@@ -31,7 +31,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
     ? Math.round((routes.accessible.distance - routes.conventional.distance) * 10) / 10
     : null
   return (
-    <aside className="panel planner" aria-label="Route planner">
+    <aside id="route-planner" tabIndex={-1} className="panel planner" aria-label="Route planner">
       <section className="planner-setup">
         <div className="panel-heading">
           <span className="section-icon"><RouteIcon size={18} /></span>
@@ -66,7 +66,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         <button className="compare-toggle" aria-expanded={compare} aria-controls="profile-comparison-slot" onClick={toggleCompare}>
           <GitCompareArrows size={15} /> Compare profiles <ChevronDown size={14} />
         </button>
-        <div className="demo-library" role="group" aria-label="Guided demonstrations">
+        <div id="demo-library" tabIndex={-1} className="demo-library" role="group" aria-label="Guided demonstrations">
         <h3>Guided demonstrations</h3>
         {isMall && <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>}
         {isMall && <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>}
