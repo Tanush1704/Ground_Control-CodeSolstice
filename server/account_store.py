@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Literal, Protocol
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from .accessibility import Mobility
 
@@ -19,6 +19,17 @@ class CustomMobility(Mobility):
 
 AccountMobility = CustomMobility | Mobility
 ACCOUNT_MOBILITY = TypeAdapter(AccountMobility)
+
+class JourneySummary(BaseModel):
+    building_id: str
+    building_name: str
+    start: str
+    end: str
+    origin: str
+    destination: str
+
+
+HISTORY_LIMIT = 8
 
 MIGRATIONS = (
     (
@@ -41,6 +52,15 @@ MIGRATIONS = (
         "CREATE INDEX auth_attempts_bucket ON auth_attempts(bucket, attempted_at)",
         "CREATE INDEX auth_attempts_expiry ON auth_attempts(attempted_at)",
     ),
+    (
+        """CREATE TABLE journeys (
+            id INTEGER PRIMARY KEY,
+            account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            building_id TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL,
+            summary TEXT NOT NULL, UNIQUE(account_id, building_id, start, end)
+        )""",
+        "CREATE INDEX recent_journeys ON journeys(account_id, id DESC)",
+    ),
 )
 
 
@@ -60,6 +80,9 @@ class AccountRepository(Protocol):
     def revoke(self, session: str) -> None: ...
     def profile(self, account_id: int) -> AccountMobility | None: ...
     def save_profile(self, account_id: int, profile: AccountMobility) -> None: ...
+    def journeys(self, account_id: int) -> list[JourneySummary]: ...
+    def remember(self, account_id: int, journey: JourneySummary) -> None: ...
+    def clear_journeys(self, account_id: int) -> None: ...
     def allow_attempt(self, buckets: tuple[tuple[str, int], ...], now: int, period: int) -> bool: ...
 
 
@@ -135,6 +158,24 @@ class SQLiteAccounts:
         with self.connect() as db:
             db.execute("""INSERT INTO profiles VALUES (?, ?)
                 ON CONFLICT(account_id) DO UPDATE SET mobility = excluded.mobility""", (account_id, profile.model_dump_json()))
+
+    def journeys(self, account_id):
+        with self.connect() as db:
+            rows = db.execute("SELECT summary FROM journeys WHERE account_id = ? ORDER BY id DESC", (account_id,))
+            return [JourneySummary.model_validate_json(row[0]) for row in rows]
+
+    def remember(self, account_id, journey):
+        with self.connect() as db:
+            db.execute("""INSERT OR REPLACE INTO journeys(account_id, building_id, start, end, summary)
+                VALUES (?, ?, ?, ?, ?)""", (account_id, journey.building_id, journey.start, journey.end,
+                                              journey.model_dump_json()))
+            db.execute("""DELETE FROM journeys WHERE account_id = ? AND id NOT IN
+                (SELECT id FROM journeys WHERE account_id = ? ORDER BY id DESC LIMIT ?)""",
+                       (account_id, account_id, HISTORY_LIMIT))
+
+    def clear_journeys(self, account_id):
+        with self.connect() as db:
+            db.execute("DELETE FROM journeys WHERE account_id = ?", (account_id,))
 
     def allow_attempt(self, buckets, now, period):
         with self.connect() as db:
