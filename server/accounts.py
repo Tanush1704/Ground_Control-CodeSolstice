@@ -13,11 +13,11 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from .account_store import AccountMobility, AccountRepository, AccountStoreUnavailable, DuplicateAccount, JourneySummary, SQLiteAccounts
+from .account_store import AccountMobility, AccountRepository, DuplicateAccount, JourneySummary, SQLiteAccounts
 from .building_api import building_scope
 from .buildings import Id
 from .mall_graph import building
-from .settings import account_database_path, account_origin, building_database_path, report_database_path
+from .settings import account_database_path, account_origin
 
 router = APIRouter(prefix="/api/account", tags=["accounts"])
 SESSION_SECONDS = 7 * 86400
@@ -37,13 +37,7 @@ def clock() -> int:
 
 
 def repository() -> AccountRepository:
-    path = account_database_path()
-    for public_path in (building_database_path(), report_database_path()):
-        if path.resolve() == public_path.resolve() or (
-            path.exists() and public_path.exists() and path.samefile(public_path)
-        ):
-            raise AccountStoreUnavailable("Account storage must be separate from simulator storage")
-    return SQLiteAccounts(path)
+    return SQLiteAccounts(account_database_path())
 
 
 Store = Annotated[AccountRepository, Depends(repository)]
@@ -212,6 +206,12 @@ def get_profile(request: Request, session: Current, store: Store) -> AccountMobi
 def put_profile(profile: AccountMobility, session: WriteSession, store: Store) -> AccountMobility:
     store.save_profile(session.account_id, profile)
     return profile
+
+
+@router.delete("/profile", status_code=204)
+def delete_profile(session: WriteSession, store: Store):
+    store.delete_profile(session.account_id)
+    return Response(status_code=204)
 
 
 class JourneyInput(BaseModel):
