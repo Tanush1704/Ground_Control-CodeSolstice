@@ -6,6 +6,7 @@ import stat
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import UTC, datetime
 from http.cookies import SimpleCookie
 from pathlib import Path
 from unittest.mock import patch
@@ -172,6 +173,22 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await record(start="entrance", end="cinema", account_id=1))[0], 422)
         self.assertEqual((await record(start="cinema", end="cinema"))[0], 422)
         self.assertEqual((await record(start="entrance", end="cinema"))[2][0]["building_id"], "mall")
+
+    async def test_judge_reports_do_not_change_visitor_routes_or_evidence(self):
+        judge = {"x-groundcontrol-mode": "judge"}
+        trip = {"start": "entrance", "end": "cinema", "profile": PROFILE,
+                "use_saved_reports": True, "strategy": "balanced"}
+        before = (await self.request("routes", "POST", trip))[2]
+        report = {"landmark_id": "west_ground", "feature_id": "west_lift", "source": "Demo visitor",
+                  "observed_at": datetime.now(UTC).isoformat(), "observation_type": "outage"}
+        self.assertEqual((await self.request("reports", "POST", report, **judge))[0], 201)
+        self.assertEqual(len((await self.request("reports", **judge))[2]["reports"]), 1)
+        self.assertEqual((await self.request("reports"))[2]["reports"], [])
+        self.assertEqual((await self.request("reports/evidence"))[2]["features"], {})
+        self.assertEqual((await self.request("routes", "POST", trip))[2], before)
+        demo = (await self.request("routes", "POST", trip, **judge))[2]
+        self.assertIn("east_ground", demo["accessible"]["nodes"])
+        self.assertIn("west_ground", before["accessible"]["nodes"])
 
     async def test_writes_require_correct_origin_intent_and_session_csrf(self):
         alice, session, _ = await self.account()
