@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
+import { Brand } from './components/Brand'
 import { AccountAccess } from './components/AccountAccess'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
 import { CheckpointDemo } from './components/CheckpointDemo'
@@ -24,7 +25,7 @@ import './styles.css'
 const AccessibilityScanner = lazy(() => import('./components/AccessibilityScanner'))
 const Viewport = lazy(() => import('./components/Viewport'))
 
-function App() {
+function Simulator() {
   const scannerOpener = useRef<HTMLElement | null>(null)
   const [scanner, setScanner] = useState<'scanner' | 'demo' | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
@@ -237,10 +238,7 @@ function App() {
     <>
       <header className="app-header">
         <div className="header-inner">
-          <a href="./" className="brand" aria-label="GroundControl home" onClick={event => { event.preventDefault(); setMode('navigation') }}>
-            <span className="brand-mark"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 2.75 8.1 4.65v9.2L12 21.25 3.9 16.6V7.4L12 2.75Z" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round"/><path d="m4.1 7.5 7.9 4.6 7.9-4.6M12 12.15v8.85M8.1 5.05l8 4.6v4" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
-            <span>Ground<span>Control</span></span>
-          </a>
+          <Brand onHome={event => { event.preventDefault(); setMode('navigation') }} />
           <nav className="mode-nav" aria-label="Application mode">
             <button aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Navigation Simulator</span></button>
             <button aria-current={mode === 'analysis' ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure Analysis</span></button>
@@ -250,7 +248,7 @@ function App() {
             {isMall && <button className="demo-button guided-launch" aria-label="Experience the Difference" onClick={() => openStep(0)}>
               <Compass size={15} /><span className="guided-desktop-label">Experience the Difference</span><span className="guided-mobile-label">Guided demo</span>
             </button>}
-            <AccountAccess />
+            <a className="demo-button" href="./">User Mode</a>
           </div>
         </div>
       </header>
@@ -297,4 +295,7 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+const guest = new URLSearchParams(location.search).get('mode') === 'demo'
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  {guest ? <Simulator /> : <AccountAccess />}
+</StrictMode>)
