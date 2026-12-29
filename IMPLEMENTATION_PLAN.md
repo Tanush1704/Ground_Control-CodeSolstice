@@ -137,6 +137,6 @@ Store structured reports in SQLite through the standard library. The repository 
 - [x] Phase D · Public Judge Mode with six presets, guided demonstrations and separate persistent simulation reports.
 - [x] Phase E · Responsive mode headers, route example, map and demo shortcuts, focus restoration, labelled controls and status messages.
 - [x] Phase F · Hardened storage boundaries, added account-scoped profile and history deletion, checked request isolation, routing and deployment constraints.
-- [ ] Phase G · Full regression and browser verification, then create the local `v6.0.0` tag.
+- [x] Phase G · Verified 126 Python and 29 Node tests, TypeScript, production build, Chrome workflows, multiple screen widths and previous Git references.
 
 The permanent final-stage requirement dated 18 December 2026 still applies.
