@@ -561,10 +561,49 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
 .building-demo summary { cursor: pointer; font-weight: 700; }
 .building-demo p { margin: 6px 0; }
 
-.judge-label, .demo-library h3 { font-size: 13px; color: var(--quiet); font-weight: 680; }
-.judge-label { display: block; margin-bottom: 6px; }
+.mode-label, .demo-library h3 { font-size: 13px; color: var(--quiet); font-weight: 680; }
+.mode-label { display: block; margin-bottom: 6px; }
 .judge-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .judge-presets button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; text-align: left; font-size: 13px; line-height: 1.25; }
 .judge-presets svg { flex: none; }
 .judge-presets [aria-pressed=true] { background: var(--lime-wash); border-color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px var(--ink); }
 .demo-library { margin-top: 12px; }
+
+:where(a, button, input, select, summary, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--ink-deep);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+:where(summary, button, select, input, [tabindex]) { scroll-margin-block: 14px; }
+body :is(.resilience-button, .checkpoint-primary, .mode-nav button, .demo-button, .endurance-demo, .compare-toggle, .mobility-disclosure summary, .building-selector select) { min-height: 44px; }
+.mobile-jumps { display: none; }
+.judge-mode .intro h1, .building-selector p { overflow-wrap: anywhere; }
+@media (max-width: 1000px) {
+  .header-inner { grid-template-columns: 1fr auto; row-gap: 8px; padding-block: 8px; }
+  .mode-nav { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; margin-bottom: 0; }
+  .mode-nav button { flex: 1; }
+  .stage:not(.immersive):has([aria-label="Camera view"]) .viewport-status { top: 57px; }
+}
+@media (max-width: 760px) {
+  .mobile-jumps { display: flex; gap: 8px; }
+  .mobile-jumps a { display: grid; place-items: center; flex: 1; min-height: 44px; background: var(--ink); color: white; border-radius: 8px; font-size: 14px; font-weight: 650; }
+  .building-selector label.resilience-button { flex-wrap: wrap; padding: 8px; gap: 6px; }
+  .building-file { margin: 0; width: 100%; max-width: 100%; }
+  .building-file::file-selector-button { padding: 5px; border: 1px solid var(--ink); border-radius: 5px; margin-right: 8px; }
+  .header-actions .demo-button { min-width: 44px; }
+  .map-layer-tools button, .camera-tools button { min-height: 36px; }
+  .camera-tools button { width: 36px; }
+  .stage:not(.immersive):has([aria-label="Camera view"]) .viewport-status { top: 49px; }
+  .scene-header label, .scene-header button { min-height: 36px; }
+  .map-layer-tools { top: 49px; }
+  .scene-header select { min-height: 34px; }
+}
+@media (max-width: 420px) {
+  .header-inner { grid-template-columns: 1fr; }
+  .header-actions { grid-row: 2; justify-self: stretch; }
+  .header-actions .demo-button { flex: 1; padding: 0 3px; gap: 3px; font-size: 11px; white-space: normal; }
+  .header-actions .demo-button:first-child span, .header-actions .guided-mobile-label { display: inline; }
+  .mode-nav { grid-row: 3; }
+  .scene-header > label > svg:first-child, .scene-header > button > svg { display: none; }
+  .judge-presets { grid-template-columns: minmax(0, 1fr); }
+}
