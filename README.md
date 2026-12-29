@@ -41,6 +41,10 @@ Open **Judge Mode** or **Continue as guest** (`?mode=judge`, legacy `?mode=demo`
 
 The same routing engine serves both modes. Judge Mode uses device-local demo edits and sends the judge header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
 
+### Navigation and accessibility
+
+In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Judge Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
+
 ## V5 building integration
 
 Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
