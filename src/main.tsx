@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
+import { AccountAccess } from './components/AccountAccess'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
 import { CheckpointDemo } from './components/CheckpointDemo'
 import { Benchmark } from './components/Benchmark'
@@ -249,6 +250,7 @@ function App() {
             {isMall && <button className="demo-button guided-launch" aria-label="Experience the Difference" onClick={() => openStep(0)}>
               <Compass size={15} /><span className="guided-desktop-label">Experience the Difference</span><span className="guided-mobile-label">Guided demo</span>
             </button>}
+            <AccountAccess />
           </div>
         </div>
       </header>
