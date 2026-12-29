@@ -130,10 +130,10 @@ Store structured reports in SQLite through the standard library. The repository 
 
 - [x] Guide visitors through six mobility types and a custom option, explicit measurements, pace and rest, optional routing preferences, and review before saving.
 - [x] Reuse the protected account profile API. Existing saved profiles bypass onboarding and new visitors can return later. Keep drafts in memory and bind editor requests to the current session.
-- [x] Retain compatibility with Phase A saved profiles and the V5 simulator. Account profiles will connect to personalised navigation in Phase C.
+- [x] Retain compatibility with Phase A saved profiles and the V5 simulator. Phase C connects profiles to personalised navigation.
 
-### Remaining phases
-- [ ] Phase C · Simplified everyday navigation with the visitor's saved profile and private journey history controls.
+### Phase checkpoints
+- [x] Phase C · Added saved-profile navigation with checkpoint recovery, shared evidence, voice guidance and bounded, clearable account history.
 - [ ] Phase D · Public Judge Mode with all six presets and the existing simulator demonstrations.
 - [ ] Phase E · Responsive visual design across the new experiences.
 - [ ] Phase F · End-to-end data integrity, account privacy and deletion controls.
