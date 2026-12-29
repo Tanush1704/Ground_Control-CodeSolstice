@@ -126,9 +126,13 @@ Store structured reports in SQLite through the standard library. The repository 
 - [x] Add a dedicated SQLite account repository and versioned migrations. Protect profile reads and writes by account identity. Keep public routing, report and building data independent of private profiles.
 - [x] Add Argon2id hashing, login throttling, origin checks and session-bound CSRF protection. Verify session lifecycle, account isolation, guest routing and database migrations.
 
-### Remaining phases
+### Phase B · Mobility onboarding and editing
 
-- [ ] Phase B · One-time mobility onboarding and profile editing using the protected account API.
+- [x] Guide visitors through six mobility types and a custom option, explicit measurements, pace and rest, optional routing preferences, and review before saving.
+- [x] Reuse the protected account profile API. Existing saved profiles bypass onboarding and new visitors can return later. Keep drafts in memory and bind editor requests to the current session.
+- [x] Retain compatibility with Phase A saved profiles and the V5 simulator. Account profiles will connect to personalised navigation in Phase C.
+
+### Remaining phases
 - [ ] Phase C · Simplified everyday navigation with the visitor's saved profile and private journey history controls.
 - [ ] Phase D · Public Judge Mode with all six presets and the existing simulator demonstrations.
 - [ ] Phase E · Responsive visual design across the new experiences.
