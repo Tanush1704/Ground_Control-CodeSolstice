@@ -1,0 +1,22 @@
+.account-dialog.with-profile { width: min(660px, calc(100% - 24px)); }
+.profile-editor h3 { font-size: 22px; margin: 0; }
+.profile-editor-progress { font-size: .875rem; color: var(--quiet); font-weight: 700; }
+.profile-fields, .profile-type-options { display: grid; gap: 10px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.profile-input { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.profile-input small { color: var(--quiet); font-weight: 500; }
+.profile-input select { width: 100%; min-height: 44px; padding: 6px 8px; border: 1px solid var(--ink); border-radius: 8px; }
+.profile-type-options label, .profile-checks label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
+.profile-type-options label { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.profile-type-options label:has(:checked) { background: var(--lime-wash); border-color: var(--ink); }
+.profile-type-options svg { flex: none; }
+.profile-editor :is(input[type='checkbox'], input[type='radio']) { width: 19px; height: 19px; min-height: 0; flex: none; margin: 0; accent-color: var(--ink); }
+.profile-checks { padding: 8px 0; }
+.profile-checks legend, .profile-review h4 { font-weight: 720; }
+.profile-measure-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; background: var(--violet-wash); border-radius: 8px; font-size: .875rem; }
+.profile-measure-legend span { display: flex; align-items: center; gap: 6px; }
+.profile-review dl { margin: 5px 0 12px; }
+.profile-review dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.profile-review dd { margin: 0; font-weight: 650; }
+@media (max-width: 490px) {
+  .profile-fields, .profile-type-options { grid-template-columns: 1fr; }
+}
