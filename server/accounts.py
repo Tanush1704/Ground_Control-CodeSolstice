@@ -13,7 +13,10 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from .account_store import AccountMobility, AccountRepository, AccountStoreUnavailable, DuplicateAccount, SQLiteAccounts
+from .account_store import AccountMobility, AccountRepository, AccountStoreUnavailable, DuplicateAccount, JourneySummary, SQLiteAccounts
+from .building_api import building_scope
+from .buildings import Id
+from .mall_graph import building
 from .settings import account_database_path, account_origin, building_database_path, report_database_path
 
 router = APIRouter(prefix="/api/account", tags=["accounts"])
@@ -209,3 +212,34 @@ def get_profile(request: Request, session: Current, store: Store) -> AccountMobi
 def put_profile(profile: AccountMobility, session: WriteSession, store: Store) -> AccountMobility:
     store.save_profile(session.account_id, profile)
     return profile
+
+
+class JourneyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: Id
+    end: Id
+
+
+@router.get("/journeys")
+def journeys(request: Request, session: Current, store: Store) -> list[JourneySummary]:
+    verify_session_token(request.headers.get("x-csrf-token", ""), session)
+    return store.journeys(session.account_id)
+
+
+@router.post("/journeys", dependencies=[Depends(building_scope)])
+def remember_journey(payload: JourneyInput, session: WriteSession, store: Store) -> list[JourneySummary]:
+    site = building()
+    if payload.start not in site.nodes or payload.end not in site.destinations or payload.start == payload.end:
+        raise HTTPException(422, "Choose two different places in this building")
+    store.remember(session.account_id, JourneySummary(
+        building_id=site.id, building_name=site.layout["name"], start=payload.start, end=payload.end,
+        origin=site.landmarks.get(payload.start) or site.nodes[payload.start].get("label") or payload.start,
+        destination=site.nodes[payload.end]["label"],
+    ))
+    return store.journeys(session.account_id)
+
+
+@router.delete("/journeys", status_code=204)
+def clear_journeys(session: WriteSession, store: Store):
+    store.clear_journeys(session.account_id)
+    return Response(status_code=204)
