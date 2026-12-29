@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "Northbridge Learning Centre",
-  "provenance": "Original synthetic academic building and schematic floor plans created for GroundControl V5. Dimensions are simulated fixtures, not a survey of an existing site.",
+  "provenance": "Original synthetic academic building and schematic floor plans created for the V5 demonstration. Dimensions are simulated fixtures, not a survey of an existing site.",
   "width": 28,
   "depth": 20,
   "floor_height": 4,
