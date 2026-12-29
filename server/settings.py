@@ -54,3 +54,21 @@ def account_origin() -> str | None:
     if len(origins) != 1 or not origins[0].startswith("https://"):
         raise ValueError("GROUNDCONTROL_ACCOUNT_ORIGIN must be one exact HTTPS origin")
     return origins[0]
+
+
+def private_storage_conflict() -> bool:
+    """Reserve both report namespaces, including dynamically allocated building files."""
+    private = account_database_path()
+    reports = report_database_path()
+    candidates = (building_database_path(), reports, reports.parent / "judge" / reports.name)
+    resolved = private.resolve()
+    for public in candidates:
+        target = public.resolve()
+        if resolved == target or (
+            private.exists() and public.exists() and private.samefile(public)
+        ):
+            return True
+        if (resolved.parent == target.parent and
+                resolved.name.startswith(target.stem + "-") and resolved.name.endswith(target.suffix)):
+            return True
+    return False
