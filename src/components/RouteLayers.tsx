@@ -320,16 +320,16 @@ function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metri
   </>
 }
 
-export function RouteLayers({ floor, navigation, metrics, first, showLabels, showRoutes }: { floor: SceneFloor; navigation: boolean; metrics?: Metrics; first: boolean; showLabels: boolean; showRoutes: boolean }) {
+export function RouteLayers({ personal, floor, navigation, metrics, first, showLabels, showRoutes }: { personal: boolean; floor: SceneFloor; navigation: boolean; metrics?: Metrics; first: boolean; showLabels: boolean; showRoutes: boolean }) {
   const { routes, disruption, preview } = useSimulator(useShallow(state => ({
     routes: state.routes, disruption: state.disruption, preview: state.preview,
   })))
   return (
     <>
       {navigation && <>
-        {showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
-        {showRoutes && disruption && <Path route={disruption.original} floor={floor} accessible={false} variant="original" />}
-        {showRoutes && showLabels && routes?.uncertain_alternative && <Path route={routes.uncertain_alternative} floor={floor} accessible={false} variant="uncertain" />}
+        {!personal && showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
+        {!personal && showRoutes && disruption && <Path route={disruption.original} floor={floor} accessible={false} variant="original" />}
+        {!personal && showRoutes && showLabels && routes?.uncertain_alternative && <Path route={routes.uncertain_alternative} floor={floor} accessible={false} variant="uncertain" />}
         {showRoutes && routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
         {showRoutes && routes?.recovery_prefix && <RecoveryPrefix floor={floor} prefix={routes.recovery_prefix} />}
         {preview && <Path route={preview} floor={floor} accessible={false} variant="preview" />}
