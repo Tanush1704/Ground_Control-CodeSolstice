@@ -52,7 +52,7 @@ export default function Viewport({ personal = false, navigation, metrics, demoRe
   const liveText = loading ? 'Updating route' : { running: resting ? 'Rest in progress' : 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
     <>
-    <section className={'stage' + (overview ? '' : ' immersive')} aria-label={isMall ? 'Mall viewport' : 'Building viewport'}>
+    <section tabIndex={-1} id="journey-map" className={'stage' + (overview ? '' : ' immersive')} aria-label={isMall ? 'Mall viewport' : 'Building viewport'}>
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
           {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
