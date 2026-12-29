@@ -25,9 +25,15 @@ Open [the V6 preview](http://127.0.0.1:5179/). Use the same hostname on subseque
 
 - Private accounts, sessions, mobility profiles and throttling records use `.groundcontrol/accounts.sqlite3`. Set `GROUNDCONTROL_ACCOUNT_DB` to choose a dedicated file on a private persistent volume. Keep it separate from the building and report databases. The account repository uses transactional SQLite schema revisions via `PRAGMA user_version`. Back up the account database before upgrades and restrict access to backups.
 - Passwords use Argon2id. The server retains a digest of each session token. The browser uses an HttpOnly, SameSite=Lax cookie and keeps its session-specific CSRF token in memory. Account writes require the exact application origin and a custom request header. Profile writes and logout additionally require the CSRF token. The profile editor also sends this token on reads to reject stale tabs after a session change. Registration and login have per-address and per-email attempt limits.
-- Authenticated `GET /api/account/profile` returns the account's saved mobility profile or `null`. `PUT /api/account/profile` validates the existing mobility schema and saves only to the current account. Account profiles and public simulator settings are isolated. Public routes use the submitted simulator profile. Saved measurements are account data. The simulator keeps its separate trip settings until Phase C.
+- Authenticated `GET /api/account/profile` returns the account's saved mobility profile or `null`. `PUT /api/account/profile` validates the existing mobility schema and saves only to the current account. Account profiles and public simulator settings are isolated. Public routes use the submitted simulator profile. User Mode applies saved measurements. The public simulator uses its own trip settings.
 - Local authentication works on HTTP loopback. For future HTTPS hosting, serve `/api/account/*` through the same HTTPS origin as the frontend, set `GROUNDCONTROL_ACCOUNT_ORIGIN` to that exact origin, and configure the trusted reverse proxy to preserve the public host and communicate the original HTTPS scheme. Secure cookies are enabled for HTTPS. The V5 split-origin deployment should keep serving its existing app.
 - Email verification, password reset and account deletion UI remain pending. Public community reports and shared building data retain their existing V5 behavior.
+
+## V6 · User Mode
+
+Sign in and save a profile. Choose a building and search for places by name or floor. The journey preview checks the saved measurements, rest needs, reports and backup options. Start navigation to follow simulated movement. Confirm a landmark or use **I'm stuck** to recover. **Scan an obstacle** uses local camera or upload processing and requires confirmation. A shared report can affect later journeys. Community evidence refreshes every 30 seconds while the page is visible.
+
+The private account database records the eight most recent distinct origin and destination pairs with building identifiers and labels when navigation starts. Clear the list from **Recent journeys**. The history omits timestamps, camera data and location trails.
 
 ## V5 building integration
 
