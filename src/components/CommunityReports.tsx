@@ -12,7 +12,7 @@ import { EvidenceBadge } from './EvidencePanel'
 
 const showTime = (value: string) => new Date(value).toLocaleString()
 
-export function CommunityReports() {
+export function CommunityReports({ personal = false }: { personal?: boolean }) {
   const { reports, snapshot, busy, error, enabled, checking, routeError, selected, select, toggle, refresh } = useSimulator(useShallow(state => ({
     reports: state.communityReports, snapshot: state.communitySnapshot, busy: state.communityBusy, error: state.communityError,
     enabled: state.useSavedReports, checking: state.evidenceBusy, routeError: state.evidenceError,
@@ -52,10 +52,10 @@ export function CommunityReports() {
       <div className="panel-heading"><span className="section-icon"><MessageSquare size={17} /></span><h2 id="community-title" tabIndex={-1}>Community reports</h2></div>
       <button className="resilience-button" disabled={busy} onClick={() => void refresh()}>Refresh reports</button>
     </div>
-    <p>Visitor observations for this simulated mall. Source labels are self-reported.</p>
-    <label className="scanner-check"><input type="checkbox" checked={enabled} disabled={checking}
-      onChange={event => void toggle(event.target.checked)} /><span>Include community reports in navigation</span></label>
-    {enabled && <small>The simulation clock controls which saved reports navigation uses when local evidence is active.</small>}
+    <p>Visitor reports apply to this building. Source labels are self-reported.</p>
+    {!personal && <label className="scanner-check"><input type="checkbox" checked={enabled} disabled={checking}
+      onChange={event => void toggle(event.target.checked)} /><span>Include community reports in navigation</span></label>}
+    {enabled && !personal && <small>The simulation clock controls which saved reports navigation uses when local evidence is active.</small>}
     {checking && <p role="status">Checking evidence…</p>}
     {routeError && <p role="status">{routeError}</p>}
     {error && <p role="status">Refresh failed. Any results shown are from the last successful refresh.</p>}
@@ -91,7 +91,7 @@ export function CommunityReports() {
           <label className="mobility-field"><span>Observation type</span><select aria-label="Observation type" name="type">
             {Object.entries(reportTypes).map(([type, label]) => <option value={type} key={type}>{label}</option>)}
           </select></label>
-          <label className="mobility-field"><span>Source label</span><input aria-label="Source label" name="source" required maxLength={100} pattern=".*\S.*" defaultValue="Visitor observation" /></label>
+          {personal ? <input type="hidden" name="source" value="Visitor observation" /> : <label className="mobility-field"><span>Source label</span><input aria-label="Source label" name="source" required maxLength={100} pattern=".*\S.*" defaultValue="Visitor observation" /></label>}
           <label className="mobility-field"><span>Validity</span><select aria-label="Validity" name="validity" defaultValue="15">
             {[5, 15, 30].map(minutes => <option value={minutes} key={minutes}>{minutes} minutes</option>)}
           </select></label>
@@ -100,6 +100,6 @@ export function CommunityReports() {
       </form>
     </details>
     {message && <p role="status">{message}</p>}
-    {isMall && <CommunityDemo />}
+    {!personal && isMall && <CommunityDemo />}
   </section>
 }
