@@ -142,6 +142,37 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.request(path, cookie=bob, csrf=b["csrf_token"]))[2], bob_profile)
         self.assertEqual((await self.request(path, cookie=alice))[0], 401)
 
+    async def test_history_is_private_bounded_and_clearable(self):
+        alice, a, _ = await self.account()
+        bob, b, _ = await self.account(BOB)
+        path = "account/journeys"
+        trip = {"start": "entrance", "end": "cinema"}
+        owner = {"cookie": alice, "csrf": a["csrf_token"]}
+        other = {"cookie": bob, "csrf": b["csrf_token"]}
+        for method in ("GET", "POST", "DELETE"):
+            self.assertEqual((await self.request(path, method, trip))[0], 401)
+            self.assertEqual((await self.request(path, method, trip, cookie=bob, csrf=a["csrf_token"]))[0], 403)
+        for end in ("cinema", "cinema", "food", "books", "cafe", "market", "fashion", "seating", "washroom", "exit"):
+            status, headers, history = await self.request(path, "POST", {**trip, "end": end}, **owner)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(len(history), 8)
+        self.assertEqual(history[0]["end"], "exit")
+        self.assertEqual((await self.request(path, **other))[2], [])
+        await self.request(path, "POST", trip, **other)
+        self.assertEqual((await self.request(path, "DELETE", **owner))[0], 204)
+        self.assertEqual((await self.request(path, **owner))[2], [])
+        self.assertEqual(len((await self.request(path, **other))[2]), 1)
+
+    async def test_history_rejects_spoofed_fields_and_wrong_building(self):
+        cookie, session, _ = await self.account()
+        async def record(**fields):
+            return await self.request("account/journeys", "POST", fields, cookie=cookie, csrf=session["csrf_token"])
+        self.assertEqual((await record(start="entrance", end="lab"))[0], 422)
+        self.assertEqual((await record(start="entrance", end="cinema", account_id=1))[0], 422)
+        self.assertEqual((await record(start="cinema", end="cinema"))[0], 422)
+        self.assertEqual((await record(start="entrance", end="cinema"))[2][0]["building_id"], "mall")
+
     async def test_writes_require_correct_origin_intent_and_session_csrf(self):
         alice, session, _ = await self.account()
         _, other, _ = await self.account(BOB)
