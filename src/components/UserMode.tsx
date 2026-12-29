@@ -244,6 +244,7 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
 
 export function UserMode({ session, settings, revision, refreshSession }: Props) {
   const [profile, setProfile] = useState<AccountMobility | null>()
+  const [loadedRevision, setLoadedRevision] = useState(-1)
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -252,7 +253,10 @@ export function UserMode({ session, settings, revision, refreshSession }: Props)
     void accountRequest<AccountMobility | null>('profile', {
       signal: controller.signal, headers: { 'X-CSRF-Token': session.csrf_token },
     }).then(value => {
-      if (!controller.signal.aborted) setProfile(value)
+      if (!controller.signal.aborted) {
+        setProfile(value)
+        setLoadedRevision(revision)
+      }
     }).catch(issue => {
       if (controller.signal.aborted) return
       if (issue instanceof AccountError && [401, 403].includes(issue.status)) refreshSession()
@@ -260,11 +264,16 @@ export function UserMode({ session, settings, revision, refreshSession }: Props)
     })
     return () => controller.abort()
   }, [session, revision, retry, refreshSession])
-  if (failed) return <main className="workspace"><p role="alert">Could not check your profile.</p>
+  // Keep the paused motion state (including distance walked) across retryable read errors.
+  const waiting = revision !== loadedRevision
+  const feedback = failed ? <main className="workspace"><p role="alert">Could not check your profile.</p>
     <button className="checkpoint-primary" onClick={() => setRetry(value => value + 1)}>Retry</button></main>
-  if (profile === undefined) return <main className="workspace" role="status">Loading your mobility profile…</main>
+    : waiting ? <main className="workspace" role="status">Loading your mobility profile…</main> : null
+  if (!profile && feedback) return feedback
   if (!profile) return <main className="workspace welcome"><h1>Plan your first trip</h1>
     <p>Set your mobility requirements once to check routes for you.</p>
     <button className="checkpoint-primary" onClick={settings}>Set up mobility profile</button></main>
-  return <PersonalJourney session={session} profile={profile} settings={settings} refreshSession={refreshSession} />
+  return <>{feedback}<div hidden={waiting || failed}>
+    <PersonalJourney session={session} profile={profile} settings={settings} refreshSession={refreshSession} />
+  </div></>
 }
