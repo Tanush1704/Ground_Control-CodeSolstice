@@ -1,28 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { UserRound, X } from 'lucide-react'
+import { accountRequest, AccountError, type Session } from './account-api'
+import { AccountMobilityPanel } from './AccountMobilityPanel'
 import './account-access.css'
 
-type Session = { email: string; expires_at: number; csrf_token: string }
 type View = 'login' | 'register' | 'account'
-
-class AccountError extends Error {
-  constructor(readonly status: number, detail: string) { super(detail) }
-}
-
-async function accountRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch('/api/account/' + path, {
-    ...options,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    headers: { 'X-GroundControl-Request': 'account', ...options.headers },
-  })
-  if (response.status === 204) return undefined as T
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new AccountError(response.status, typeof body?.detail === 'string' ? body.detail : 'Account service is unavailable. Try again.')
-  }
-  return response.json()
-}
 
 export function AccountAccess() {
   const [session, setSession] = useState<Session | null>(null)
@@ -32,49 +14,92 @@ export function AccountAccess() {
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
-  const accountChanged = useRef(false)
+  const [opened, setOpened] = useState(false)
+  const [startSetup, setStartSetup] = useState(false)
+  const sessionRef = useRef<Session | null>(null)
+  const refreshVersion = useRef(0)
+  const changingCredentials = useRef(false)
+  const channel = useRef<BroadcastChannel | null>(null)
   const register = view === 'register'
 
-  useEffect(() => {
-    const controller = new AbortController()
-    void accountRequest<Session>('session', { signal: controller.signal }).then(restored => {
-      if (!controller.signal.aborted && !accountChanged.current) {
-        setSession(restored)
-        if (dialog.current?.open) setView('account')
-      }
-    }).catch(() => { /* The simulator is available when the account API is offline. */ })
-    return () => controller.abort()
+  const replaceSession = useCallback((next: Session | null, setup = false) => {
+    if (sessionRef.current?.csrf_token === next?.csrf_token) return
+    sessionRef.current = next
+    setSession(next)
+    setStartSetup(setup)
+    setPending(false)
+    setMessage('')
+    setView(next ? 'account' : 'login')
   }, [])
+
+  const refreshSession = useCallback(() => {
+    if (changingCredentials.current) return
+    const version = ++refreshVersion.current
+    void accountRequest<Session>('session').then(restored => {
+      if (version === refreshVersion.current) replaceSession(restored)
+    }).catch(error => {
+      if (version === refreshVersion.current && error instanceof AccountError && error.status === 401) replaceSession(null)
+    })
+  }, [replaceSession])
+
+  useEffect(() => {
+    refreshSession()
+    function onPageVisible() {
+      if (!document.hidden) refreshSession()
+    }
+    window.addEventListener('focus', onPageVisible)
+    window.addEventListener('pageshow', onPageVisible)
+    document.addEventListener('visibilitychange', onPageVisible)
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel.current = new BroadcastChannel('groundcontrol-account-session')
+      channel.current.onmessage = () => {
+        if (!changingCredentials.current && sessionRef.current) replaceSession(null)
+        refreshSession()
+      }
+    }
+    return () => {
+      refreshVersion.current++
+      window.removeEventListener('focus', onPageVisible)
+      window.removeEventListener('pageshow', onPageVisible)
+      document.removeEventListener('visibilitychange', onPageVisible)
+      channel.current?.close()
+      channel.current = null
+    }
+  }, [refreshSession, replaceSession])
 
   useEffect(() => {
     if (!session) return
-    const expire = () => {
-      setSession(null)
-      setView('login')
+    const timer = window.setTimeout(() => {
+      replaceSession(null)
       setMessage('Your session expired. Sign in again to access your account.')
-    }
-    const timer = window.setTimeout(expire, Math.max(0, session.expires_at * 1000 - Date.now()))
+    }, Math.max(0, session.expires_at * 1000 - Date.now()))
     return () => window.clearTimeout(timer)
-  }, [session])
+  }, [session, replaceSession])
+
+  useEffect(() => {
+    if (opened) title.current?.focus()
+  }, [opened, view])
 
   function open() {
+    setStartSetup(false)
     setView(session ? 'account' : 'login')
     setMessage('')
+    setOpened(true)
     dialog.current?.showModal()
-    title.current?.focus()
+    refreshSession()
   }
 
   function changeView(next: View) {
     setMessage('')
     setView(next)
-    title.current?.focus()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    accountChanged.current = true
+    changingCredentials.current = true
+    refreshVersion.current++
     setPending(true)
     setMessage('')
     try {
@@ -84,17 +109,20 @@ export function AccountAccess() {
         body: JSON.stringify({ email: data.get('email'), password: data.get('password') }),
       })
       form.reset()
-      setSession(next)
-      changeView('account')
+      replaceSession(next, true)
+      channel.current?.postMessage('changed')
     } catch (error) {
       setMessage(error instanceof AccountError ? error.message : 'Could not reach the account service. Try again.')
     } finally {
+      changingCredentials.current = false
       setPending(false)
     }
   }
 
   async function signOut() {
     if (!session) return
+    changingCredentials.current = true
+    refreshVersion.current++
     setPending(true)
     setMessage('')
     try {
@@ -102,12 +130,18 @@ export function AccountAccess() {
     } catch (error) {
       if (!(error instanceof AccountError) || error.status !== 401) {
         setMessage(error instanceof AccountError ? error.message : 'Could not reach the account service. Try again.')
+        if (error instanceof AccountError && error.status === 403) {
+          changingCredentials.current = false
+          refreshSession()
+        }
         return
       }
     } finally {
+      changingCredentials.current = false
       setPending(false)
     }
-    setSession(null)
+    replaceSession(null)
+    channel.current?.postMessage('changed')
     dialog.current?.close()
   }
 
@@ -115,10 +149,12 @@ export function AccountAccess() {
     <button ref={opener} className="demo-button account-entry" onClick={open}>
       <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
     </button>
-    <dialog ref={dialog} className="account-dialog" aria-labelledby="account-title" aria-describedby="account-description"
+    <dialog ref={dialog} className={view === 'account' ? 'account-dialog with-profile' : 'account-dialog'} aria-labelledby="account-title" aria-describedby="account-description"
       onCancel={event => { if (pending) event.preventDefault() }}
       onClose={() => {
         dialog.current?.querySelector('form')?.reset()
+        setOpened(false)
+        setStartSetup(false)
         setView('login')
         setMessage('')
         opener.current?.focus()
@@ -131,10 +167,9 @@ export function AccountAccess() {
       <p id="account-description">{view === 'account' && session
         ? <>Signed in as <strong>{session.email}</strong></>
         : 'You can use the simulator as a guest at any time.'}</p>
-      {view === 'account' && session ? <div className="account-actions">
-        <button className="primary-button" disabled={pending} onClick={() => dialog.current?.close()}>Back to simulator</button>
-        <button className="account-secondary" disabled={pending} onClick={() => void signOut()}>{pending ? 'Signing out…' : 'Sign out'}</button>
-      </div> : <>
+      {view === 'account' && session ? opened && <AccountMobilityPanel key={session.csrf_token} session={session}
+        startSetup={startSetup} pending={pending} setPending={setPending} refreshSession={refreshSession}
+        close={() => dialog.current?.close()} logout={() => void signOut()} /> : <>
         <form key={view} id="account-form" onSubmit={submit} aria-busy={pending}>
           <label htmlFor="account-email">Email address</label>
           <input id="account-email" name="email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
