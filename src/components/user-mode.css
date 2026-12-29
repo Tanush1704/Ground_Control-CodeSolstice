@@ -31,3 +31,46 @@
   .visitor-layout > * { width: 100%; }
   .visitor-header { gap: 10px; }
 }
+
+.workspace.welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr);
+  gap: clamp(30px, 7vw, 100px);
+  align-items: center;
+  max-width: 1250px;
+  padding-block: clamp(52px, 16vh, 180px);
+}
+.welcome h1 { text-wrap: balance; letter-spacing: -.055em; line-height: 1.06; }
+.welcome p { font-size: clamp(16px, 1.4vw, 20px); line-height: 1.5; }
+.welcome .account-actions { max-width: 440px; }
+.welcome .account-actions > * { min-height: 48px; padding-inline: 16px; font-size: 15px; }
+.route-example { background: var(--ink); color: white; padding: clamp(24px, 4vw, 52px); border-radius: 20px; }
+.route-example figcaption { font-size: 15px; color: var(--lavender); font-weight: 650; margin-bottom: 22px; }
+.route-example li { position: relative; display: flex; align-items: center; gap: 16px; font-weight: 600; font-size: 17px; }
+.route-example li + li { margin-top: 27px; }
+.route-example li + li::before { content: ''; position: absolute; left: 20px; bottom: 100%; height: 27px; border-left: 2px solid var(--lime); }
+.route-example svg { width: 42px; height: 42px; padding: 9px; border-radius: 50%; background: var(--lime); color: var(--ink-deep); }
+.route-example li:nth-child(2) svg, .route-example li:nth-child(3) svg { background: var(--lavender); }
+.mode-link, .profile-settings { display: inline-flex; align-items: center; min-height: 44px; }
+.mode-link:is(:hover, :focus-visible), .profile-settings:hover { text-decoration: underline; text-underline-offset: 4px; }
+.visitor .intro > div, .trip-planner > * { min-width: 0; }
+.visitor .intro { align-items: center; }
+.visitor .profile-settings { flex-shrink: 0; border: 1px solid var(--line); padding: 8px 12px; border-radius: 9px; background: white; }
+.trip-planner .primary-button { font-size: 15px; }
+.place-search li, .recent-trips button { min-height: 44px; overflow-wrap: anywhere; }
+.trip-summary [role=alert], .visitor [role=alert] { padding: 10px; border-left: 4px solid var(--coral); background: var(--warning-wash); color: var(--warning-ink); }
+@media (max-width: 760px) {
+  .workspace.welcome { grid-template-columns: minmax(0, 1fr); padding-block: 40px; }
+  .visitor .intro { align-items: start; }
+  .route-example { max-width: 440px; }
+  .route-example li + li { margin-top: 16px; }
+  .route-example li + li::before { height: 16px; }
+  .visitor-header { padding-inline: 13px; }
+}
+@media (max-width: 420px) {
+  .welcome .account-actions > * { width: 100%; flex: auto; }
+  .visitor-header .account-entry { width: 44px; }
+  .visitor-header .account-entry span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .visitor-header { gap: 6px; }
+  .visitor-header .mode-link { font-size: 12px; }
+}
