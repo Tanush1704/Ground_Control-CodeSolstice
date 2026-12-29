@@ -13,8 +13,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from .accessibility import Mobility
-from .account_store import AccountRepository, AccountStoreUnavailable, DuplicateAccount, SQLiteAccounts
+from .account_store import AccountMobility, AccountRepository, AccountStoreUnavailable, DuplicateAccount, SQLiteAccounts
 from .settings import account_database_path, account_origin, building_database_path, report_database_path
 
 router = APIRouter(prefix="/api/account", tags=["accounts"])
@@ -123,10 +122,14 @@ def current_session(request: Request, store: Store) -> Session:
 Current = Annotated[Session, Depends(current_session)]
 
 
+def verify_session_token(token: str, session: Session) -> None:
+    if not secrets.compare_digest(token.encode(), csrf_token(session.token).encode()):
+        raise HTTPException(403, "Session verification failed. Reload the page and try again")
+
+
 def protected_write(request: Request, session: Current) -> Session:
     same_origin(request)
-    if not secrets.compare_digest(request.headers.get("x-csrf-token", "").encode(), csrf_token(session.token).encode()):
-        raise HTTPException(403, "Session verification failed. Reload the page and try again")
+    verify_session_token(request.headers.get("x-csrf-token", ""), session)
     return session
 
 
@@ -194,11 +197,15 @@ def logout(request: Request, session: WriteSession, store: Store):
 
 
 @router.get("/profile")
-def get_profile(session: Current, store: Store) -> Mobility | None:
+def get_profile(request: Request, session: Current, store: Store) -> AccountMobility | None:
+    # The editor binds its reads to the session it opened with, even if another tab
+    # later replaces the browser's session cookie. Cookie-only API clients still work.
+    if (token := request.headers.get("x-csrf-token")) is not None:
+        verify_session_token(token, session)
     return store.profile(session.account_id)
 
 
 @router.put("/profile")
-def put_profile(profile: Mobility, session: WriteSession, store: Store) -> Mobility:
+def put_profile(profile: AccountMobility, session: WriteSession, store: Store) -> AccountMobility:
     store.save_profile(session.account_id, profile)
     return profile
