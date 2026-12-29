@@ -4,9 +4,21 @@ import os
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
+
+from pydantic import TypeAdapter
 
 from .accessibility import Mobility
+
+class CustomMobility(Mobility):
+    """A self-described profile with the existing pedestrian presentation preset."""
+
+    preset: Literal["pedestrian"]
+    custom: Literal[True]
+
+
+AccountMobility = CustomMobility | Mobility
+ACCOUNT_MOBILITY = TypeAdapter(AccountMobility)
 
 MIGRATIONS = (
     (
@@ -46,8 +58,8 @@ class AccountRepository(Protocol):
     def start_session(self, account_id: int, session: str, expires: int, now: int, old: str | None) -> None: ...
     def account_for_session(self, session: str, now: int) -> tuple[int, str, int] | None: ...
     def revoke(self, session: str) -> None: ...
-    def profile(self, account_id: int) -> Mobility | None: ...
-    def save_profile(self, account_id: int, profile: Mobility) -> None: ...
+    def profile(self, account_id: int) -> AccountMobility | None: ...
+    def save_profile(self, account_id: int, profile: AccountMobility) -> None: ...
     def allow_attempt(self, buckets: tuple[tuple[str, int], ...], now: int, period: int) -> bool: ...
 
 
@@ -117,7 +129,7 @@ class SQLiteAccounts:
     def profile(self, account_id):
         with self.connect() as db:
             row = db.execute("SELECT mobility FROM profiles WHERE account_id = ?", (account_id,)).fetchone()
-            return Mobility.model_validate_json(row[0]) if row else None
+            return ACCOUNT_MOBILITY.validate_json(row[0]) if row else None
 
     def save_profile(self, account_id, profile):
         with self.connect() as db:
