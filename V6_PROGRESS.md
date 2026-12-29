@@ -7,7 +7,7 @@ Preserve pending work. Each phase requires documentation, full tests, production
 
 ## Current work
 
-Phase E · verification passed
+Phase F · verification passed
 
 ### Verified checkpoints
 
@@ -17,6 +17,7 @@ ede9388bd5127a7f7c94245d89c20270d9947636 feat(v6): add persistent mobility onboa
 0f29ee8850750d92721270d200326da3b5413384 chore(branding): apply GroundControl branding
 b624905447e072cd8410cacc42bc09d16fd4afa9 feat(v6): introduce personalised user mode
 c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
+8f6c4ea7f5c3ff2fcc3f7b7b2ae02539ea66dd65 refactor(v6): refine interface and accessibility
 ```
 
 ### Working files at this update
@@ -25,24 +26,25 @@ c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
 M IMPLEMENTATION_PLAN.md
  M README.md
  M V6_PROGRESS.md
- M src/bootstrap.ts
+ M server/account_store.py
+ M server/accounts.py
+ M server/main.py
+ M server/settings.py
+ M server/test_accounts.py
  M src/components/AccountAccess.tsx
- M src/components/Planner.tsx
+ M src/components/AccountMobilityPanel.tsx
  M src/components/UserMode.tsx
- M src/components/Viewport.tsx
- M src/components/user-mode.css
- M src/main.tsx
- M src/styles.css
-?? src/components/RouteExample.tsx
+ M vite.config.ts
+?? tests/private-storage.test.mjs
 ```
 
 ### Pending and next step
 
-Commit E, audit private sessions, routing and database boundaries in F. G verification follows.
+Commit F. Run G end-to-end Chrome journeys, demos, measurements, editor, accessibility and release verification.
 
 ### Known issues
 
-Keyboard and viewport checks are not a complete accessibility certification.
+Local synthetic prototype. Production prerequisites are listed in README.
 
 ## Milestone log
 
@@ -67,3 +69,13 @@ Keyboard and viewport checks are not a complete accessibility certification.
 - Phase E · Chrome review · No overflow at 320, 390, 768, 820, 1024, 1151 or 1440 px. Keyboard focus and dialog Escape passed. Corrected the second tab title assignment in Judge Mode.
 
 - Phase E · verification passed · 122 Python + 26 Node tests passed, build and Chrome recheck passed including the final Judge Mode title. Reviewed interface and docs diff.
+
+- Phase F · private storage and API boundaries · E committed cleanly. Extended dev server deny rules, storage collision checks, private validation and cache handling. Added session-bound profile removal endpoint and tests. Tracked file scan found no matching key patterns or credential files.
+
+- Phase F · private profile controls · 21 account tests passed, including profile deletion, validation redaction, corrupt records and Judge requests. Added explicit confirmation and stale editor handling, preserved paused motion while reloading profile.
+
+- Phase F · retention · Made confirmed profile removal and history cleanup a single account-scoped transaction with explicit UI wording. Added second-account history assertion.
+
+- Phase F · browser and security review · 126 Python, 26 Node and production build passed. Fixed a browser harness context issue, then Chrome verified profile removal across two tabs, account retention and new setup after sign-in. Added Vite file-boundary regression and deployment requirements.
+
+- Phase F · verification passed · Final F suite passed 126 Python and 27 Node tests including file access restrictions. Production build, diff and isolation review passed.
