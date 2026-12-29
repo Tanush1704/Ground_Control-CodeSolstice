@@ -7,7 +7,7 @@ Preserve pending work. Each phase requires documentation, full tests, production
 
 ## Current work
 
-Phase D · verification passed
+Phase E · verification passed
 
 ### Verified checkpoints
 
@@ -16,6 +16,7 @@ Phase D · verification passed
 ede9388bd5127a7f7c94245d89c20270d9947636 feat(v6): add persistent mobility onboarding
 0f29ee8850750d92721270d200326da3b5413384 chore(branding): apply GroundControl branding
 b624905447e072cd8410cacc42bc09d16fd4afa9 feat(v6): introduce personalised user mode
+c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
 ```
 
 ### Working files at this update
@@ -24,29 +25,24 @@ b624905447e072cd8410cacc42bc09d16fd4afa9 feat(v6): introduce personalised user m
 M IMPLEMENTATION_PLAN.md
  M README.md
  M V6_PROGRESS.md
- M server/main.py
- M server/report_api.py
- M server/test_accounts.py
+ M src/bootstrap.ts
  M src/components/AccountAccess.tsx
- M src/components/CommunityDemo.tsx
- M src/components/CommunityReports.tsx
- M src/components/MobilitySettings.tsx
  M src/components/Planner.tsx
- M src/components/ProfileComparison.tsx
+ M src/components/UserMode.tsx
+ M src/components/Viewport.tsx
+ M src/components/user-mode.css
  M src/main.tsx
- M src/simulation/api.ts
- M src/simulation/building.ts
- M src/simulation/mobility.ts
  M src/styles.css
+?? src/components/RouteExample.tsx
 ```
 
 ### Pending and next step
 
-Commit D, then check narrow layouts, focus and status text for E.
+Commit E, audit private sessions, routing and database boundaries in F. G verification follows.
 
 ### Known issues
 
-Shared catalog is public. No deployment.
+Keyboard and viewport checks are not a complete accessibility certification.
 
 ## Milestone log
 
@@ -61,3 +57,13 @@ Shared catalog is public. No deployment.
 - Phase D · Judge Mode · Recovered existing public entry, six presets, comparison labels, guide links and separate SQLite report namespace. Full regression passed (122 Python, 26 Node) and production build passed. Confirmed Phase C real-time evidence fix.
 
 - Phase D · verification passed · Chrome guest entry, six presets, comparison (40 m west and 46.4 m east), three guide entry points, isolated report evaluation, analysis and academic import passed. No account calls on Judge reload or demo actions. README and plan updated.
+
+- Phase E · interface refinement · D committed c64e267 with a clean tree. Checked initial Chrome layouts 320–1151 px. Added mode identification, sample journey, mobile jump targets and focus handling.
+
+- Phase E · responsive styling · Styled welcome and route example, added dual focus ring and larger controls, adapted narrow menus and trip alerts.
+
+- Phase E · layout correction · 148 automated checks and build passed. Chrome passed dialog focus restoration but found a 4 px overflow at 320 px in Judge Mode. Adjusted narrow header buttons.
+
+- Phase E · Chrome review · No overflow at 320, 390, 768, 820, 1024, 1151 or 1440 px. Keyboard focus and dialog Escape passed. Corrected the second tab title assignment in Judge Mode.
+
+- Phase E · verification passed · 122 Python + 26 Node tests passed, build and Chrome recheck passed including the final Judge Mode title. Reviewed interface and docs diff.
