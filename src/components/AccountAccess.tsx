@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { UserRound, X } from 'lucide-react'
 import { accountRequest, AccountError, type Session } from './account-api'
+import { RouteExample } from './RouteExample'
 import { Brand } from './Brand'
 import { UserMode } from './UserMode'
 import { useSimulator } from '../simulation/store'
@@ -15,7 +16,7 @@ export function AccountAccess() {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
-  const opener = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const [opened, setOpened] = useState(false)
   const [startSetup, setStartSetup] = useState(false)
@@ -92,6 +93,7 @@ export function AccountAccess() {
   }, [opened, view])
 
   function open() {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     useSimulator.getState().pause()
     setStartSetup(false)
     setView(session ? 'account' : 'login')
@@ -162,8 +164,8 @@ export function AccountAccess() {
       <div className="visitor-header">
         <Brand />
         <a className="mode-link" href="?mode=judge">Judge Mode</a>
-        <button ref={opener} className="demo-button account-entry" onClick={open}>
-      <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
+        <button aria-label={session ? 'Account' : 'Sign in'} className="demo-button account-entry" onClick={open}>
+          <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
         </button>
       </div>
     </header>
@@ -171,12 +173,15 @@ export function AccountAccess() {
       : session ? <UserMode key={session.csrf_token} session={session} revision={profileRevision} settings={open}
           refreshSession={refreshSession} />
       : <main className="welcome workspace">
-          <h1>Navigation that adapts to you</h1>
-          <p>Find indoor routes that fit your mobility needs, from doorway clearance to rest stops.</p>
-          <div className="account-actions">
-            <button className="primary-button" onClick={open}>Sign in or register</button>
-            <a className="demo-button" href="?mode=judge">Continue as guest</a>
+          <div>
+            <h1>Navigation that adapts to you</h1>
+            <p>Find indoor routes that fit your mobility needs, from doorway clearance to rest stops.</p>
+            <div className="account-actions">
+              <button className="primary-button" onClick={open}>Sign in or register</button>
+              <a className="demo-button" href="?mode=judge">Continue as guest</a>
+            </div>
           </div>
+          <RouteExample />
         </main>}
     <dialog ref={dialog} className={view === 'account' ? 'account-dialog with-profile' : 'account-dialog'} aria-labelledby="account-title" aria-describedby="account-description"
       onCancel={event => { if (pending) event.preventDefault() }}
@@ -186,7 +191,8 @@ export function AccountAccess() {
         setStartSetup(false)
         setView('login')
         setMessage('')
-        opener.current?.focus()
+        if (opener.current?.isConnected) opener.current.focus()
+        else document.querySelector<HTMLButtonElement>('.account-entry')?.focus()
       }}>
       <div className="account-dialog-heading">
         <h2 id="account-title" ref={title} tabIndex={-1}>{view === 'account' ? 'Your GroundControl account' : register ? 'Create your GroundControl account' : 'Sign in to GroundControl'}</h2>
