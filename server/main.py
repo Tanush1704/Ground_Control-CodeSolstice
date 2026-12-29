@@ -19,7 +19,7 @@ from .checkpoint_benchmark import checkpoint_benchmark
 from .evidence import EvidenceSnapshot, SimulationEvidence
 from .evidence_benchmark import evidence_benchmark
 from .mall_graph import building
-from .report_api import report_repository, router as report_router
+from .report_api import judge_reports, report_repository, router as report_router
 from .reports import ReportStoreUnavailable, report_evidence
 from .routing import analysis, heatmap, route_pair
 from .settings import allowed_origins
@@ -29,7 +29,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
     allow_methods=["GET", "POST", "PUT"],
-    allow_headers=["Content-Type", "X-GroundControl-Building", "X-GroundControl-Building-Revision"],
+    allow_headers=["Content-Type", "X-GroundControl-Building", "X-GroundControl-Building-Revision", "X-GroundControl-Mode"],
 )
 
 app.include_router(report_router)
@@ -39,8 +39,13 @@ app.include_router(account_router)
 
 
 @app.middleware("http")
-async def private_account_responses(request: Request, call_next):
-    response = await call_next(request)
+async def request_scope(request: Request, call_next):
+    # All route, evidence and reporting endpoints share the same request-local store selection.
+    token = judge_reports.set(request.headers.get("x-groundcontrol-mode") == "judge")
+    try:
+        response = await call_next(request)
+    finally:
+        judge_reports.reset(token)
     if request.url.path.startswith("/api/account/"):
         response.headers["Cache-Control"] = "no-store"
     return response
