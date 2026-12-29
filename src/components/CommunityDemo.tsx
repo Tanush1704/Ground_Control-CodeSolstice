@@ -24,7 +24,7 @@ export function CommunityDemo() {
     }
   }
 
-  return <details className="mobility-disclosure">
+  return <details id="report-walkthrough" className="mobility-disclosure">
     <summary>Cross-session demonstration and evidence checks</summary>
     <ol className="community-demo-steps">
       <li>In this tab, choose Main entrance to Cinema with the manual wheelchair profile. Turn on community reports in navigation.</li>
