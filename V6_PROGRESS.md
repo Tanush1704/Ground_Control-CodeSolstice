@@ -7,7 +7,7 @@ Preserve pending work. Each phase requires documentation, full tests, production
 
 ## Current work
 
-Phase G · verification passed
+Phase G · release handoff
 
 ### Verified checkpoints
 
@@ -19,6 +19,7 @@ b624905447e072cd8410cacc42bc09d16fd4afa9 feat(v6): introduce personalised user m
 c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
 8f6c4ea7f5c3ff2fcc3f7b7b2ae02539ea66dd65 refactor(v6): refine interface and accessibility
 ab0d5fb18ecd007684a519a107b83d3d398087e7 fix(v6): strengthen integration security and data integrity
+4e067b969da429571d960b208117cd69dae3ea6d test(v6): verify personalised navigation and release workflows
 ```
 
 ### Working files at this update
@@ -26,19 +27,15 @@ ab0d5fb18ecd007684a519a107b83d3d398087e7 fix(v6): strengthen integration securit
 ```text
 M IMPLEMENTATION_PLAN.md
  M README.md
- M V6_PROGRESS.md
- M src/components/GuidedDemo.tsx
- M src/main.tsx
- M tests/community.test.mjs
 ```
 
 ### Pending and next step
 
-Commit Phase G validation and architecture notes, then append its hash in final release preparation, verify refs and create local tag.
+No implementation outstanding for this local milestone. Verify git status and git rev-parse v6.0.0^{commit} against the release preparation commit. If interrupted before tagging, finish that documentation commit and create the local tag only after all checks pass. No push or deploy.
 
 ### Known issues
 
-No live building validation, physical device or screen reader certification. Hosting and real accounts require documented security follow-up.
+Synthetic simulation only. Six benchmark recoveries remain infeasible. Real hardware, screen readers and cloud readiness require follow-up.
 
 ## Milestone log
 
@@ -81,3 +78,5 @@ No live building validation, physical device or screen reader certification. Hos
 - Phase G · shared reports and lifecycle regression · Two-tab Judge report, route change to 46.4 m East and persistence after reload passed. Added tests for saved profile, in-place edit, abortion on logout and real versus simulated time. Updated outdated demo colour instructions.
 
 - Phase G · verification passed · All 155 tests passed (126 Python, 29 Node), TypeScript noEmit and production build passed. No lint script configured. Chrome checked final preview on 5186 and API on 8016 plus ten tour steps. Seven core text colour pairs exceeded 4.5:1. Saved 15 screenshots outside Git. All prior refs identical.
+
+- Phase G · release handoff · Verified checkpoint 4e067b9 committed on a clean tree. Release preparation changes only README, implementation plan and this log. Preview http://127.0.0.1:5186/ and health http://127.0.0.1:8016/api/health. Automated results 155/155. Screenshots in the GroundControl-V6 visualization folder.
