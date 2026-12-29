@@ -22,7 +22,11 @@ export default defineConfig(({ command, mode }) => {
     validateCloudOrigin(env.VITE_API_BASE_URL?.trim() ?? '')
   }
 
-  const proxy = { '/api': env.GROUNDCONTROL_DEV_API_URL?.trim() || 'http://127.0.0.1:8000' }
+  const target = env.GROUNDCONTROL_DEV_API_URL?.trim() || 'http://127.0.0.1:8000'
+  const proxy = {
+    '^/api/account(?:/|$)': { target, changeOrigin: false },
+    '/api': target,
+  }
   return {
     plugins: [react(), tailwind()],
     optimizeDeps: { include: ['zustand', 'zustand/react/shallow'] },
