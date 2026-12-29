@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { UserRound, X } from 'lucide-react'
 import { accountRequest, AccountError, type Session } from './account-api'
+import { Brand } from './Brand'
+import { UserMode } from './UserMode'
+import { useSimulator } from '../simulation/store'
 import { AccountMobilityPanel } from './AccountMobilityPanel'
 import './account-access.css'
 
@@ -20,6 +23,8 @@ export function AccountAccess() {
   const refreshVersion = useRef(0)
   const changingCredentials = useRef(false)
   const channel = useRef<BroadcastChannel | null>(null)
+  const [profileRevision, setProfileRevision] = useState(0)
+  const [restoring, setRestoring] = useState(true)
   const register = view === 'register'
 
   const replaceSession = useCallback((next: Session | null, setup = false) => {
@@ -39,6 +44,8 @@ export function AccountAccess() {
       if (version === refreshVersion.current) replaceSession(restored)
     }).catch(error => {
       if (version === refreshVersion.current && error instanceof AccountError && error.status === 401) replaceSession(null)
+    }).finally(() => {
+      if (version === refreshVersion.current) setRestoring(false)
     })
   }, [replaceSession])
 
@@ -52,7 +59,11 @@ export function AccountAccess() {
     document.addEventListener('visibilitychange', onPageVisible)
     if (typeof BroadcastChannel !== 'undefined') {
       channel.current = new BroadcastChannel('groundcontrol-account-session')
-      channel.current.onmessage = () => {
+      channel.current.onmessage = event => {
+        if (event.data === 'profile') {
+          setProfileRevision(value => value + 1)
+          return
+        }
         if (!changingCredentials.current && sessionRef.current) replaceSession(null)
         refreshSession()
       }
@@ -81,6 +92,7 @@ export function AccountAccess() {
   }, [opened, view])
 
   function open() {
+    useSimulator.getState().pause()
     setStartSetup(false)
     setView(session ? 'account' : 'login')
     setMessage('')
@@ -146,9 +158,26 @@ export function AccountAccess() {
   }
 
   return <>
-    <button ref={opener} className="demo-button account-entry" onClick={open}>
+    <header className="app-header">
+      <div className="visitor-header">
+        <Brand />
+        <a className="mode-link" href="?mode=demo">Explore simulator</a>
+        <button ref={opener} className="demo-button account-entry" onClick={open}>
       <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
-    </button>
+        </button>
+      </div>
+    </header>
+    {restoring ? <main role="status" className="workspace">Opening GroundControl…</main>
+      : session ? <UserMode key={session.csrf_token} session={session} revision={profileRevision} settings={open}
+          refreshSession={refreshSession} />
+      : <main className="welcome workspace">
+          <h1>Navigation that adapts to you</h1>
+          <p>Find indoor routes that fit your mobility needs, from doorway clearance to rest stops.</p>
+          <div className="account-actions">
+            <button className="primary-button" onClick={open}>Sign in or register</button>
+            <a className="demo-button" href="?mode=demo">Continue as guest</a>
+          </div>
+        </main>}
     <dialog ref={dialog} className={view === 'account' ? 'account-dialog with-profile' : 'account-dialog'} aria-labelledby="account-title" aria-describedby="account-description"
       onCancel={event => { if (pending) event.preventDefault() }}
       onClose={() => {
@@ -168,6 +197,10 @@ export function AccountAccess() {
         ? <>Signed in as <strong>{session.email}</strong></>
         : 'You can use the simulator as a guest at any time.'}</p>
       {view === 'account' && session ? opened && <AccountMobilityPanel key={session.csrf_token} session={session}
+        onSaved={() => {
+          setProfileRevision(value => value + 1)
+          channel.current?.postMessage('profile')
+        }}
         startSetup={startSetup} pending={pending} setPending={setPending} refreshSession={refreshSession}
         close={() => dialog.current?.close()} logout={() => void signOut()} /> : <>
         <form key={view} id="account-form" onSubmit={submit} aria-busy={pending}>
@@ -184,7 +217,7 @@ export function AccountAccess() {
           <button form="account-form" type="submit" className="primary-button" disabled={pending}>
             {pending ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
           </button>
-          <button className="account-secondary" disabled={pending} onClick={() => dialog.current?.close()}>Continue as guest</button>
+          <button className="account-secondary" disabled={pending} onClick={() => location.assign('?mode=demo')}>Continue as guest</button>
         </div>
         <button className="account-switch" disabled={pending} onClick={() => changeView(register ? 'login' : 'register')}>
           {register ? 'Already have an account? Sign in' : 'New to GroundControl? Create an account'}
