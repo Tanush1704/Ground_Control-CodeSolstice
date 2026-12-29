@@ -7,7 +7,7 @@
 
 The upstream Tesseract trained data uses the [Apache 2.0 license](LICENSE-APACHE-2.0.txt).
 
-The sample photos were made with the built-in ImageGen tool and encoded as JPEGs for this synthetic scenario. No photo depicts a real GroundControl site. The three sign cards are drawn in code. The evaluation applies a fixed 9 px blur and fixed brightness and contrast changes to the elevator photo.
+The sample photos were made with the built-in ImageGen tool and encoded as JPEGs for this synthetic scenario. No photo depicts a real site. The three sign cards are drawn in code. The evaluation applies a fixed 9 px blur and fixed brightness and contrast changes to the elevator photo.
 
 ## Final image prompts
 
