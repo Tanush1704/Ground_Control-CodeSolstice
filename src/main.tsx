@@ -10,7 +10,7 @@ import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
 import { EvidenceDemo, evidenceDemoScenario } from './components/EvidenceDemo'
 import { BuildingSelector } from './components/BuildingSelector'
-import { activeBuilding } from './simulation/building'
+import { activeBuilding, judgeMode } from './simulation/building'
 import { CommunityReports } from './components/CommunityReports'
 import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
@@ -25,7 +25,7 @@ import './styles.css'
 const AccessibilityScanner = lazy(() => import('./components/AccessibilityScanner'))
 const Viewport = lazy(() => import('./components/Viewport'))
 
-function Simulator() {
+function JudgeMode() {
   const scannerOpener = useRef<HTMLElement | null>(null)
   const [scanner, setScanner] = useState<'scanner' | 'demo' | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
@@ -59,6 +59,7 @@ function Simulator() {
   }, [])
 
   function loadPreset() {
+    setMode('navigation')
     setScanner(null)
     setCheckpoints(false)
     setEvidenceStep(null)
@@ -235,7 +236,7 @@ function Simulator() {
   }, [guide])
 
   return (
-    <>
+    <div className="judge-mode">
       <header className="app-header">
         <div className="header-inner">
           <Brand onHome={event => { event.preventDefault(); setMode('navigation') }} />
@@ -255,6 +256,7 @@ function Simulator() {
       <main className="workspace">
         <section className="intro" aria-labelledby="page-title">
           <div>
+            <span className="judge-label">Judge Mode · Simulated journeys</span>
             <h1 id="page-title">{mall.name}</h1>
           </div>
           <div className="model-info">
@@ -291,11 +293,10 @@ function Simulator() {
           <span><CircleHelp size={13} /> Synthetic layout and assumptions for demonstration only</span>
         </footer>
       </main>
-    </>
+    </div>
   )
 }
 
-const guest = new URLSearchParams(location.search).get('mode') === 'demo'
 createRoot(document.getElementById('root')!).render(<StrictMode>
-  {guest ? <Simulator /> : <AccountAccess />}
+  {judgeMode ? <JudgeMode /> : <AccountAccess />}
 </StrictMode>)
