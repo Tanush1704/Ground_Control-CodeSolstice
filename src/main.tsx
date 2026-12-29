@@ -45,7 +45,7 @@ function JudgeMode() {
   const analysis = useAnalysis(mode === 'analysis')
 
   useEffect(reset, [reset])
-  useEffect(() => { document.title = "GroundControl | " + mall.name }, [])
+  useEffect(() => { document.title = "GroundControl | Judge Mode · " + mall.name }, [])
 
   useEffect(() => {
     const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
@@ -256,7 +256,7 @@ function JudgeMode() {
       <main className="workspace">
         <section className="intro" aria-labelledby="page-title">
           <div>
-            <span className="judge-label">Judge Mode · Simulated journeys</span>
+            <span className="mode-label">Judge Mode · Simulated journeys</span>
             <h1 id="page-title">{mall.name}</h1>
           </div>
           <div className="model-info">
@@ -264,6 +264,9 @@ function JudgeMode() {
             <span><FlaskConical size={15} /> {activeBuilding?.document ? 'Configured model' : 'Synthetic model'}</span>
           </div>
         </section>
+        {navigation && <nav className="mobile-jumps" aria-label="Jump to">
+          <a href="#journey-map">Map</a><a href="#route-planner">Plan route</a><a href="#demo-library">Demos</a>
+        </nav>}
         <BuildingSelector compare={() => { if (!compare) toggleComparison(); setMode('navigation') }} />
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
         {resilienceStep !== null && mode !== 'benchmark' && <ResilienceDemo step={resilienceStep}
