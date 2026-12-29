@@ -19,6 +19,7 @@ type Request = {
 }
 type Simulator = {
   start: string
+  personal: boolean
   confirmed: string | null
   confirmationCurrent: boolean
   reports: Reports
@@ -69,6 +70,9 @@ type Simulator = {
   speed: number
   motion: Motion
   select: (settings: Partial<Pick<Simulator, 'start' | 'end' | 'profile'>>) => void
+  beginPersonal: (mobility: Mobility) => void
+  revisePersonal: (mobility: Mobility) => void
+  disposePersonal: () => void
   scenario: () => void
   enduranceScenario: () => void
   resilienceScenario: () => void
@@ -90,8 +94,12 @@ const demo = { ...mall.demo, profile: mall.demo.profile as Profile }
 const noReports: Reports = { links: [], turns: [], heading_unknown: false }
 const newPlan = (node: string): Request => ({ node, status: 'ready', event: null })
 
-export function evidenceParameters(state: Pick<Simulator, 'evidence' | 'useSavedReports'>) {
-  return { evidence: state.evidence ?? undefined, use_saved_reports: state.useSavedReports || undefined }
+function timedEvidence(state: Pick<Simulator, 'personal' | 'evidence'>) {
+  return state.personal && state.evidence ? { ...state.evidence, as_of: new Date().toISOString() } : state.evidence
+}
+
+export function evidenceParameters(state: Pick<Simulator, 'personal' | 'evidence' | 'useSavedReports'>) {
+  return { evidence: timedEvidence(state) ?? undefined, use_saved_reports: state.useSavedReports || undefined }
 }
 
 export const useSimulator = create<Simulator>((set, get) => {
@@ -325,7 +333,7 @@ export const useSimulator = create<Simulator>((set, get) => {
       const survey = input ? null : currentSurvey()
       if ((!state.useSavedReports && !survey) || state.evidenceBusy) return
       const revision = resolving
-      const evaluation = input ?? survey
+      const evaluation = timedEvidence(state) ?? survey
       const [local, combined] = await Promise.all([
         survey ? getEvidence(survey, current.signal) : null,
         state.useSavedReports && evaluation ? getEvidence(evaluation, current.signal, true) : snapshot,
@@ -404,6 +412,7 @@ export const useSimulator = create<Simulator>((set, get) => {
 
   return {
     ...demo,
+    personal: false,
     confirmed: null,
     confirmationCurrent: false,
     reports: noReports,
@@ -462,6 +471,26 @@ export const useSimulator = create<Simulator>((set, get) => {
       set(settings)
       if (settings.profile) set({ mobility: configured(settings.profile, get().edits), demoProfile: false, enduranceDemoProfile: null })
       reset()
+    },
+    beginPersonal: mobility => {
+      set({ mobility, profile: mobility.preset, personal: true, useSavedReports: true })
+      reset()
+    },
+    revisePersonal: mobility => {
+      set({ mobility, profile: mobility.preset })
+      if (get().recoveryRest || get().recoveryBusy) {
+        holdRecovery('Your profile changed. Confirm a landmark to check recovery again.')
+      } else if (!get().recoveryHold && get().status !== 'arrived') {
+        replan('Your mobility profile changed.', [])
+      }
+    },
+    disposePersonal: () => {
+      controller?.abort()
+      refresh?.abort()
+      resolving?.abort()
+      fetchingCommunity?.abort()
+      pending = newPlan(demo.start)
+      set(useSimulator.getInitialState(), true)
     },
     scenario: () => {
       clearEvidence()
