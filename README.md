@@ -1,5 +1,7 @@
 # GroundControl
 
+**Navigation that adapts to you**
+
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
 ## V6 · Accounts and mobility profiles
@@ -29,7 +31,7 @@ Open [the V6 preview](http://127.0.0.1:5179/). Use the same hostname on subseque
 
 ## V5 building integration
 
-Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic GroundControl data. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
+Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
 
 ### Import and edit
 
