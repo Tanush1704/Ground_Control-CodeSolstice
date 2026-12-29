@@ -134,7 +134,7 @@ Store structured reports in SQLite through the standard library. The repository 
 
 ### Phase checkpoints
 - [x] Phase C · Added saved-profile navigation with checkpoint recovery, shared evidence, voice guidance and bounded, clearable account history.
-- [ ] Phase D · Public Judge Mode with all six presets and the existing simulator demonstrations.
+- [x] Phase D · Public Judge Mode with six presets, guided demonstrations and separate persistent simulation reports.
 - [ ] Phase E · Responsive visual design across the new experiences.
 - [ ] Phase F · End-to-end data integrity, account privacy and deletion controls.
 - [ ] Phase G · Full regression and browser verification, then create the local `v6.0.0` tag.
