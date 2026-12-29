@@ -1,5 +1,6 @@
 """FastAPI endpoints for local simulated accessibility reports."""
 
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -14,11 +15,14 @@ from .reports import AccessibilityReport, ReportInput, ReportRepository, report_
 from .settings import report_database_path
 
 router = APIRouter(prefix="/api/reports", tags=["local reports"], dependencies=[Depends(building_scope)])
+judge_reports = ContextVar("judge_reports", default=False)
 MAX_REPORT_ID = 2**63 - 1
 
 
 def report_repository() -> ReportRepository:
     path = report_database_path()
+    if judge_reports.get():
+        path = path.parent / "judge" / path.name
     return SQLiteReportRepository(path if building().id == "mall" else path.with_name(f"{path.stem}-{building().id}{path.suffix}"))
 
 
