@@ -26,17 +26,21 @@ export type BuildingRecord = {
   report_landmarks: Record<string, string[]>; warnings: string[]; document: BuildingDocument | null
 }
 
+export const judgeMode = typeof window !== 'undefined' &&
+  ['judge', 'demo'].includes(new URLSearchParams(window.location.search).get('mode') ?? '')
+
 export let activeBuilding: BuildingRecord | null = null
 export const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 export const buildingId = () => activeBuilding?.id ?? 'mall'
-export const buildingHeaders = (): Record<string, string> => activeBuilding ? {
-  'X-GroundControl-Building': activeBuilding.id,
-  ...(activeBuilding.revision != null ? { 'X-GroundControl-Building-Revision': String(activeBuilding.revision) } : {}),
-} : {}
+export const buildingHeaders = (): Record<string, string> => ({
+  ...(judgeMode ? { 'X-GroundControl-Mode': 'judge' } : {}),
+  ...(activeBuilding ? { 'X-GroundControl-Building': activeBuilding.id } : {}),
+  ...(activeBuilding?.revision != null ? { 'X-GroundControl-Building-Revision': String(activeBuilding.revision) } : {}),
+})
 
 async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   const response = await fetch(apiOrigin + '/api/buildings' + path, {
-    method, signal: AbortSignal.timeout(12000),
+    method, credentials: 'omit', signal: AbortSignal.timeout(12000),
     ...(data === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
   })
   if (!response.ok) {
