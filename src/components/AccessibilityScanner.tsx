@@ -14,7 +14,7 @@ import { ScannerEvaluation } from './ScannerEvaluation'
 
 type Scan = { result: ScanResult; preview: string; input: ScanInput; label: string; sampleId?: string }
 
-export default function AccessibilityScanner({ demo, close }: { demo: boolean; close: () => void }) {
+export default function AccessibilityScanner({ demo, close, personal = false }: { personal?: boolean; demo: boolean; close: () => void }) {
   const { routingBusy, eastRoute, evidenceBusy } = useSimulator(useShallow(state => ({
     routingBusy: state.loading || state.recoveryBusy,
     evidenceBusy: state.evidenceBusy,
@@ -197,7 +197,9 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
     event.preventDefault()
     if (!scan || !kind || routingBusy || evidenceBusy || reporting) return
     const state = useSimulator.getState()
-    const evidence = reviewedEvidence(state.evidence, { landmark, feature, kind, input: scan.input, minutes, confirmed }, new Date().toISOString())
+    const now = new Date().toISOString()
+    const input = personal && state.evidence ? { ...state.evidence, as_of: now } : state.evidence
+    const evidence = reviewedEvidence(input, { landmark, feature, kind, input: scan.input, minutes, confirmed }, now)
     if (!evidence) {
       setMessage('Check the landmark, disruption, and confirmation. The simulation holds up to 200 reports.')
       return
@@ -272,10 +274,10 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
         <input aria-label="Upload photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={working}
           onChange={event => { upload(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
       </label>
-      <label className="scanner-sample">Sample image<select aria-label="Sample image" value={sample} onChange={event => setSample(event.target.value)} disabled={working}>
+      {!personal && <><label className="scanner-sample">Sample image<select aria-label="Sample image" value={sample} onChange={event => setSample(event.target.value)} disabled={working}>
         {samples.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select></label>
-      <button className="resilience-button" disabled={working} onClick={() => runSample(sample)}>Scan sample</button>
+      <button className="resilience-button" disabled={working} onClick={() => runSample(sample)}>Scan sample</button></>}
     </div>
     {camera === 'live' && <video ref={video} aria-label="Live camera preview" autoPlay muted playsInline onCanPlay={() => setFrameReady(true)} />}
     {camera === 'starting' && <p role="status">Waiting for camera permission…</p>}
@@ -325,11 +327,11 @@ export default function AccessibilityScanner({ demo, close }: { demo: boolean; c
         </div>
       </form>
     </div>}
-    <details className="mobility-disclosure scanner-evaluation">
+    {!personal && <details className="mobility-disclosure scanner-evaluation">
       <summary>Sample evaluation</summary>
       <p>Run the same OCR and object detector on eight fixed synthetic images. The object model looks for chairs, benches, couches, suitcases, backpacks and potted plants. Generic boxes are outside its labels.</p>
       <button className="resilience-button" disabled={working} onClick={() => void evaluate()}>Run sample evaluation</button>
       {results.length > 0 && <ScannerEvaluation rows={results} />}
-    </details>
+    </details>}
   </section>
 }
