@@ -2,7 +2,9 @@
 
 **Navigation that adapts to you**
 
-GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
+GroundControl plans indoor journeys around the visitor’s equipment, turning space, rest needs and current infrastructure evidence. User Mode applies a saved profile. Public Judge Mode lets guests compare routes, simulate failures and explore building models. Both modes share one navigation engine.
+
+Start with [local setup](#run-locally) in the V6 worktree. This release is local. The two included buildings, visitor movement, checkpoint positions and evaluation scenarios are synthetic. Imported measurements come from the document author. A feasible simulated route does not certify an accessible building.
 
 ## V6 · Accounts and mobility profiles
 
@@ -240,7 +242,7 @@ Run the tests from a terminal with the virtual environment activated. To serve t
 
 ## Experience the Difference
 
-Open the app and select **Experience the Difference**. Use the action button to advance each of the ten steps. Use the left arrow to revisit a step or the close button to leave the walkthrough. The walking previews stop at a waypoint so the presenter can trigger the next outage at their own pace.
+Open Judge Mode and select **Experience the Difference**. Use the action button to advance each of the ten steps. Use the left arrow to revisit a step or the close button to leave the walkthrough. The walking previews stop at a waypoint so the presenter can trigger the next outage at their own pace.
 
 1. Introduce the wheelchair visitor, select **Cinema**, and compare the stair route with the **West elevator** route.
 2. Enter first person, disable the **West elevator**, and follow the recalculated path toward the **East elevator**.
@@ -272,6 +274,16 @@ The **Heatmap** and **Routes** controls work independently. Heatmap calculations
 The comparison shows original and current reachability, the change in percentage points and relative percent, newly accessible destinations, and bottlenecks. Average trip distances use the reachable destinations in each scenario. The comparison also reports the distance change for the destinations reachable in both scenarios, so changes in the destination set do not mask detours.
 
 ## Architecture
+
+### GroundControl V6
+
+- `src/bootstrap.ts` resolves the active building before importing the UI. `src/main.tsx` chooses the public judge experience or `AccountAccess`. Changing building reloads the selected graph and resets the trip.
+- `server/accounts.py` authenticates the session. `server/account_store.py` owns versioned private tables for credentials, sessions, profiles, attempts and journey summaries. Account data comes from the session identity. Public endpoints do not look up a visitor by account ID.
+- `UserMode.tsx` and the public planner both drive `src/simulation/store.ts`. It retains leg position, direction and walking distance on replans. Sign-out aborts pending work and clears the personal simulator. Public calculations send only scenario inputs with cookies omitted.
+- `server/main.py` binds requests to a building, resolves survey and optional saved or local evidence and passes it to the shared routing services. `server/personalized.py` checks geometry before preference ranking. `server/endurance.py` tracks walking between suitable rests. `server/resilience.py` evaluates recovery options. `server/recovery.py` handles landmark correction. Uncertain alternatives remain diagnostic.
+- `server/report_api.py` selects separate SQLite report files by mode and building. Judge profile customisations persist in a dedicated local browser key. Neither sign-in credentials nor private profiles belong in browser storage.
+
+### Simulator and earlier releases
 
 | Location | Responsibility |
 | --- | --- |
@@ -320,7 +332,7 @@ Open **Routing benchmark → Evidence**. The dashboard computes five strategies 
 - **Unneeded replans** counts fresh route requests when the changed fixture lies outside a remaining itinerary that still passes all checks. The conventional, binary step-free, and personalised baselines replan on event notifications. The legacy resilience baseline keeps the itinerary when a simulated closure is outside it. The evidence-aware strategy keeps a remaining trip that still passes the evidence and physical checks.
 - **Routing and replanning latency** measure local server compute. Replanning averages cases where the strategy ran a new route calculation. Validation and network time are excluded.
 
-The simulator does not predict conditions during travel. The clock advances only when the user changes it. Optional measurement uncertainty is displayed alongside source data. Clearances and endurance use the existing synthetic physical model. There is no live building monitoring, persistent evidence store, or independent source authentication. Benchmark outcomes apply to the fixed cases and should be interpreted as simulation results.
+The simulator does not predict conditions during travel. The guided evidence scenario uses a manually advanced clock. User Mode checks current time when evaluating evidence. Optional measurement uncertainty is displayed alongside source data. Clearances and endurance use the existing synthetic physical model. Visitor reports persist in SQLite. Ad hoc scenario changes stay in memory. There is no live monitoring or independent source authentication. Benchmark outcomes apply to the fixed cases and should be interpreted as simulation results.
 
 ## Simulation assumptions
 
