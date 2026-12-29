@@ -57,6 +57,14 @@ Keep `GROUNDCONTROL_ACCOUNT_DB`, `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_
 
 This is a local demonstration. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. The public catalog and public report APIs also need write authorization, abuse prevention, moderation and retention rules before real-world use. The Judge header selects simulation data and is not an authorization credential. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
 
+## Local V6 release and roadmap
+
+This file-by-file branch is based on the verified V6.0.0 source snapshot. For verification, use Node 22 and Python 3.11 with the virtual environment activated. Run `npm test` for Python and Node regressions, then `npm run build` for TypeScript and Vite. No standalone lint task is configured.
+
+At release, 126 Python and 29 Node tests passed. Chrome checks used synthetic accounts and isolated simulation databases. The 17-case evidence benchmark found 17 initially verified trips, 11 successful recoveries, six stranded journeys, zero mobility violations and zero unnecessary replans for evidence-aware routing. Initial feasibility does not guarantee recovery. Reproduce the scenarios in **Can you trust this route? → View evidence benchmark**.
+
+Before any public pilot, implement the account lifecycle and moderation requirements above. Validate with screen reader users and physical mobile devices, then independently survey any real building, establish report provenance and review safe assistance procedures. See [V6 progress](V6_PROGRESS.md) for local phase checkpoints.
+
 ## V5 building integration
 
 Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
