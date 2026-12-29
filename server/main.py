@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -22,7 +21,7 @@ from .mall_graph import building
 from .report_api import judge_reports, report_repository, router as report_router
 from .reports import ReportStoreUnavailable, report_evidence
 from .routing import analysis, heatmap, route_pair
-from .settings import allowed_origins
+from .settings import allowed_origins, private_storage_conflict
 
 app = FastAPI(title="GroundControl Simulation API", version="0.1.0")
 app.add_middleware(
@@ -41,12 +40,19 @@ app.include_router(account_router)
 @app.middleware("http")
 async def request_scope(request: Request, call_next):
     # All route, evidence and reporting endpoints share the same request-local store selection.
-    token = judge_reports.set(request.headers.get("x-groundcontrol-mode") == "judge")
+    judge = request.headers.get("x-groundcontrol-mode") == "judge"
+    account = request.url.path.startswith("/api/account/")
+    if account and judge:
+        return JSONResponse({"detail": "Use User Mode for account access"}, 403, headers={"Cache-Control": "no-store"})
+    token = judge_reports.set(judge)
     try:
-        response = await call_next(request)
+        if request.url.path.startswith("/api/") and request.url.path != "/api/health" and private_storage_conflict():
+            response = JSONResponse({"detail": "Storage configuration is invalid"}, 503)
+        else:
+            response = await call_next(request)
     finally:
         judge_reports.reset(token)
-    if request.url.path.startswith("/api/account/"):
+    if account or request.url.path.startswith("/api/reports"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -59,7 +65,9 @@ async def validation_errors(request: Request, error: RequestValidationError):
         fields = {part for item in error.errors() for part in item["loc"] if isinstance(part, str)}
         detail = ". ".join(message for field, message in messages.items() if field in fields)
         return JSONResponse(status_code=422, content={"detail": detail or "Check the submitted account details"})
-    return await request_validation_exception_handler(request, error)
+    # Keep useful field guidance without reflecting raw measurements or uploaded documents.
+    details = [{"msg": item["msg"], "type": item["type"], "loc": item["loc"]} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 @app.exception_handler(AccountStoreUnavailable)
