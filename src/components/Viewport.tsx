@@ -26,7 +26,7 @@ function CheckpointMarker() {
   </group>
 }
 
-export default function Viewport({ navigation, metrics, demoRevision, cameraMode, setCameraMode, heatmap, setHeatmap }: { navigation: boolean; metrics?: Metrics; demoRevision: number; cameraMode: CameraMode; setCameraMode: (mode: CameraMode) => void; heatmap: boolean; setHeatmap: (value: boolean) => void }) {
+export default function Viewport({ personal = false, navigation, metrics, demoRevision, cameraMode, setCameraMode, heatmap, setHeatmap }: { personal?: boolean; navigation: boolean; metrics?: Metrics; demoRevision: number; cameraMode: CameraMode; setCameraMode: (mode: CameraMode) => void; heatmap: boolean; setHeatmap: (value: boolean) => void }) {
   const [showRoutes, setShowRoutes] = useState(true)
   const heat = useScenarioData(heatmap, getHeatmap)
   const [sceneReady, setSceneReady] = useState(false)
@@ -56,9 +56,9 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
           {heatmap && <HeatmapOverlay data={heat.result} floor={sceneFloor} />}
-          {overview && <EvidenceMarkers floor={sceneFloor} />}
+          {overview && !personal && <EvidenceMarkers floor={sceneFloor} />}
           {!overview && <CheckpointMarker />}
-          <RouteLayers floor={sceneFloor} navigation={navigation} metrics={metrics} first={actualMode === 'first'} showLabels={overview} showRoutes={showRoutes} />
+          <RouteLayers personal={personal} floor={sceneFloor} navigation={navigation} metrics={metrics} first={actualMode === 'first'} showLabels={overview} showRoutes={showRoutes} />
         </Scene>
       </div>
       <div className="camera-fade" key={actualMode} />
@@ -71,19 +71,19 @@ export default function Viewport({ navigation, metrics, demoRevision, cameraMode
         </select><ChevronDown size={14} /></label>
         <button title="Toggle 3D and overhead views" onClick={toggleView}>{view === 'iso' ? <Box size={15} /> : <View size={15} />}{view === 'iso' ? '3D view' : 'Overhead'}</button></>}
       </div>
-      <div className="map-layer-tools" aria-label="Map layers">
+      {!personal && <div className="map-layer-tools" aria-label="Map layers">
         {navigation && <button aria-pressed={showRoutes} onClick={() => setShowRoutes(!showRoutes)}><Route size={14} />Routes</button>}
         <button aria-pressed={heatmap} onClick={() => setHeatmap(!heatmap)}><Waypoints size={14} />Heatmap</button>
-      </div>
+      </div>}
       {heatmap && <HeatmapLegend data={heat.result} loading={heat.loading} error={heat.error} retry={heat.retry} />}
       {navigation && <div className={'viewport-status ' + status} role="status"><StatusIcon size={14} />{liveText}</div>}
       {!overview && <NavigationGuide first={actualMode === 'first'} />}
       {overview && <><div className="map-legend" aria-label="Map legend">
         {navigation && showRoutes && <>
           <span><i className="legend-line accessible" />Accessible</span>
-          <span><i className="legend-line conventional" />Conventional</span>
-          {uncertain && <span><i className="legend-line uncertain-route" />Uncertain alternative</span>}
-          {disrupted && <span><i className="legend-line before-disruption" />Original route</span>}
+          {!personal && <span><i className="legend-line conventional" />Conventional</span>}
+          {!personal && uncertain && <span><i className="legend-line uncertain-route" />Uncertain alternative</span>}
+          {!personal && disrupted && <span><i className="legend-line before-disruption" />Original route</span>}
         </>}
         {!navigation && <span><i className="legend-line critical" />Critical link</span>}
         {preview && <span><i className="legend-line conventional" />Fallback preview</span>}
