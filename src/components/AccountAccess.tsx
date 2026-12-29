@@ -62,6 +62,9 @@ export function AccountAccess() {
       channel.current = new BroadcastChannel('groundcontrol-account-session')
       channel.current.onmessage = event => {
         if (event.data === 'profile') {
+          // A stale editor must not overwrite an edit or deletion from another tab.
+          dialog.current?.close()
+          useSimulator.getState().pause()
           setProfileRevision(value => value + 1)
           return
         }
