@@ -49,7 +49,6 @@ export function MobilitySettings() {
     profile: state.profile, mobility: state.mobility, edits: state.edits, demoProfile: state.demoProfile,
     select: state.select, update: state.updateProfile, restore: state.restoreProfile,
   })))
-  const ActiveIcon = icons[profile]
   const { hard, endurance } = mobility
   function setEndurance(fields: Partial<Endurance>) {
     update({ ...mobility, endurance: { ...endurance, ...fields } })
@@ -63,16 +62,17 @@ export function MobilitySettings() {
 
   return <div className="mobility-settings">
     <h3 className="field-label">Mobility profile</h3>
-    <label className="profile-select">
-      <span className="stop-icon start-icon"><ActiveIcon size={17} /></span>
-      <select aria-label="Mobility profile" value={profile} onChange={event => select({ profile: event.target.value as Profile })}>
-        {profiles.map(preset => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
-      </select>
-      <ChevronDown size={14} />
-    </label>
+    <div className="judge-presets" role="group" aria-label="Mobility profile">
+      {profiles.map(item => {
+        const Icon = icons[item.id]
+        return <button key={item.id} aria-pressed={item.id === profile} onClick={() => select({ profile: item.id })}>
+          <Icon size={17} aria-hidden="true" />{item.label}
+        </button>
+      })}
+    </div>
     <details className="mobility-disclosure">
       <summary><SlidersHorizontal size={15} /> Customize profile <ChevronDown size={14} /></summary>
-      <p className="mobility-hint">{demoProfile ? 'Demo preset. Edits apply to this trip and save on this device.' : 'Functional measurements saved on this device.'}</p>
+      <p className="mobility-hint">{demoProfile ? 'Demo preset. Edits apply to this trip and save on this device for Judge Mode.' : 'Functional measurements saved on this device for Judge Mode.'}</p>
       <fieldset>
         <legend>Physical requirements</legend>
         <div className="mobility-grid">
