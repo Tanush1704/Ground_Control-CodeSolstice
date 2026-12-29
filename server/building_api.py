@@ -1,16 +1,15 @@
 """Building catalog, document storage, and request-scoped navigation."""
 
-import os
 import sqlite3
 from contextlib import closing
 from functools import lru_cache
-from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from .settings import building_database_path
 from .buildings import BuildingDocument, compile_building, layout_warnings
 from .mall_graph import DATA, MALL_BUILDING, using_building
 
@@ -19,7 +18,7 @@ BUILTINS = {"academic": DATA / "academic.json"}
 
 
 def database():
-    path = Path(os.environ.get("GROUNDCONTROL_BUILDING_DB") or DATA.parent / ".groundcontrol" / "buildings.sqlite3")
+    path = building_database_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=5)
     connection.execute("""CREATE TABLE IF NOT EXISTS buildings (
