@@ -35,6 +35,12 @@ Sign in and save a profile. Choose a building and search for places by name or f
 
 The private account database records the eight most recent distinct origin and destination pairs with building identifiers and labels when navigation starts. Clear the list from **Recent journeys**. The history omits timestamps, camera data and location trails.
 
+## V6 · Judge Mode
+
+Open **Judge Mode** or **Continue as guest** (`?mode=judge`, legacy `?mode=demo`). No sign-in is required. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **From floor plan to accessible journey** for the editor.
+
+The same routing engine serves both modes. Judge Mode uses device-local demo edits and sends the judge header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
+
 ## V5 building integration
 
 Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
