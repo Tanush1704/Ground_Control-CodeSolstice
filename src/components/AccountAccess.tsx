@@ -160,7 +160,7 @@ export function AccountAccess() {
         opener.current?.focus()
       }}>
       <div className="account-dialog-heading">
-        <h2 id="account-title" ref={title} tabIndex={-1}>{view === 'account' ? 'Your account' : register ? 'Create your account' : 'Sign in to GroundControl'}</h2>
+        <h2 id="account-title" ref={title} tabIndex={-1}>{view === 'account' ? 'Your GroundControl account' : register ? 'Create your GroundControl account' : 'Sign in to GroundControl'}</h2>
         <button className="account-close" type="button" aria-label="Close account dialog" disabled={pending}
           onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button>
       </div>
