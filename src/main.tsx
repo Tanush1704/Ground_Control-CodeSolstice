@@ -59,7 +59,6 @@ function JudgeMode() {
   }, [])
 
   function loadPreset() {
-    setMode('navigation')
     setScanner(null)
     setCheckpoints(false)
     setEvidenceStep(null)
