@@ -560,3 +560,11 @@ h1 { margin: 0; color: var(--ink-deep); font-size: clamp(36px, 4.25vw, 62px); li
 .building-demo { padding: 9px 13px; margin-block: 10px; font-size: 13px; }
 .building-demo summary { cursor: pointer; font-weight: 700; }
 .building-demo p { margin: 6px 0; }
+
+.judge-label, .demo-library h3 { font-size: 13px; color: var(--quiet); font-weight: 680; }
+.judge-label { display: block; margin-bottom: 6px; }
+.judge-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.judge-presets button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; text-align: left; font-size: 13px; line-height: 1.25; }
+.judge-presets svg { flex: none; }
+.judge-presets [aria-pressed=true] { background: var(--lime-wash); border-color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px var(--ink); }
+.demo-library { margin-top: 12px; }
