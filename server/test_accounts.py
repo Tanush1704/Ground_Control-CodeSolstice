@@ -237,10 +237,52 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request("account/session", cookie=cookie))[0], 200)
 
     async def test_account_db_cannot_point_to_public_simulation_store(self):
-        for path in (self.buildings, self.reports):
+        for path in (self.buildings, self.reports, self.reports.with_name("reports-academic.sqlite3"),
+                     self.reports.parent / "judge" / self.reports.name):
             with self.subTest(path=path.name), patch.dict(os.environ, {"GROUNDCONTROL_ACCOUNT_DB": str(path)}):
                 self.assertEqual((await self.request("account/register", "POST", ALICE))[0], 503)
                 self.assertFalse(path.exists())
+
+    async def test_delete_profile_is_private_and_requires_current_csrf(self):
+        alice, first, _ = await self.account()
+        bob, second, _ = await self.account(BOB)
+        for cookie, session in ((alice, first), (bob, second)):
+            self.assertEqual((await self.request("account/profile", "PUT", PROFILE,
+                                                cookie=cookie, csrf=session["csrf_token"]))[0], 200)
+            await self.request("account/journeys", "POST", {"start": "entrance", "end": "cinema"},
+                               cookie=cookie, csrf=session["csrf_token"])
+        self.assertEqual((await self.request("account/profile", "DELETE"))[0], 401)
+        for token in (None, second["csrf_token"]):
+            self.assertEqual((await self.request("account/profile", "DELETE", cookie=alice, csrf=token))[0], 403)
+        self.assertEqual((await self.request("account/profile", "DELETE", cookie=alice, csrf=first["csrf_token"]))[0], 204)
+        self.assertIsNone((await self.request("account/profile", cookie=alice))[2])
+        self.assertEqual((await self.request("account/profile", cookie=bob))[2], PROFILE)
+
+        for cookie, session, expected in ((alice, first, 0), (bob, second, 1)):
+            rows = (await self.request("account/journeys", cookie=cookie, csrf=session["csrf_token"]))[2]
+            self.assertEqual(len(rows), expected)
+
+    async def test_judge_requests_cannot_use_private_endpoints_with_an_existing_cookie(self):
+        cookie, session, _ = await self.account()
+        for endpoint in ("session", "profile", "journeys"):
+            status, headers, body = await self.request("account/" + endpoint, cookie=cookie,
+                csrf=session["csrf_token"], **{"x-groundcontrol-mode": "judge"})
+            self.assertEqual((status, headers["cache-control"]), (403, "no-store"))
+            self.assertNotIn(ALICE["email"], str(body))
+
+    async def test_corrupt_private_records_fail_closed(self):
+        cookie, _, _ = await self.account()
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO profiles SELECT id, 'private-corrupt-record' FROM accounts")
+        status, _, body = await self.request("account/profile", cookie=cookie)
+        self.assertEqual(status, 503)
+        self.assertNotIn("private-corrupt-record", str(body))
+
+    async def test_public_validation_omits_submitted_profile_values(self):
+        payload = {"profile": {"hard": {"width": "private-dimension"}}, "start": "entrance", "end": "cinema"}
+        status, _, body = await self.request("routes", "POST", payload)
+        self.assertEqual(status, 422)
+        self.assertNotIn("private-dimension", str(body))
 
     async def test_validation_does_not_echo_submitted_credentials(self):
         for payload in ({**ALICE, "password": "private"}, {"email": "secret-value", "password": PASSWORD},
