@@ -16,6 +16,7 @@ export function AccountMobilityPanel({ session, startSetup, onSaved, pending, se
   const [editing, setEditing] = useState(false)
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState(false)
+  const [confirmRemoval, setConfirmRemoval] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const saveRequest = useRef<AbortController | null>(null)
   const editButton = useRef<HTMLButtonElement>(null)
@@ -48,21 +49,24 @@ export function AccountMobilityPanel({ session, startSetup, onSaved, pending, se
     }
   }, [editing])
 
-  async function save(value: AccountMobility) {
+  async function save(value: AccountMobility | null) {
     if (pending) return
     const request = new AbortController()
     saveRequest.current = request
     setPending(true)
     setMessage('')
     try {
-      const savedProfile = await accountRequest<AccountMobility>('profile', {
+      const savedProfile = value === null ? await accountRequest<void>('profile', {
+        method: 'DELETE', signal: request.signal, headers: { 'X-CSRF-Token': session.csrf_token },
+      }) : await accountRequest<AccountMobility>('profile', {
         method: 'PUT',
         signal: request.signal,
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
         body: JSON.stringify(value),
       })
       if (request.signal.aborted) return
-      setProfile(savedProfile)
+      setConfirmRemoval(false)
+      setProfile(savedProfile || null)
       onSaved()
       restoreEditFocus.current = true
       setEditing(false)
@@ -70,7 +74,7 @@ export function AccountMobilityPanel({ session, startSetup, onSaved, pending, se
     } catch (error) {
       if (request.signal.aborted) return
       if (error instanceof AccountError && (error.status === 401 || error.status === 403)) refreshSession()
-      setMessage(error instanceof AccountError ? error.message : 'Could not save your mobility profile. Try again.')
+      setMessage(error instanceof AccountError ? error.message : 'Could not update your mobility profile. Try again.')
     } finally {
       if (!request.signal.aborted) setPending(false)
     }
@@ -93,11 +97,17 @@ export function AccountMobilityPanel({ session, startSetup, onSaved, pending, se
         <h3>Mobility profile</h3>
         <p>{profile ? profileLabel(profile) : 'Set up your mobility profile when you have your measurements.'}</p>
         <button ref={editButton} disabled={pending} className="primary-button" onClick={() => {
+          setConfirmRemoval(false)
           setSaved(false)
           setMessage('')
           setEditing(true)
         }}>{profile ? 'Edit mobility profile' : 'Set up mobility profile'}</button>
-        {saved && <p role="status">Mobility profile saved.</p>}
+        {profile && (confirmRemoval ? <div>
+          <p role="alert">Delete your saved measurements, preferences and recent journeys? This ends the current trip. Your sign-in will still work.</p>
+          <button className="account-secondary" disabled={pending} onClick={() => void save(null)}>Delete profile and history</button>
+          <button className="account-switch" disabled={pending} onClick={() => setConfirmRemoval(false)}>Cancel</button>
+        </div> : <button className="account-switch" disabled={pending} onClick={() => setConfirmRemoval(true)}>Delete mobility profile</button>)}
+        {saved && <p role="status">{profile ? 'Mobility profile saved.' : 'Mobility profile and history deleted.'}</p>}
       </div>}
       <div className="account-actions">
         <button className="account-secondary" disabled={pending} onClick={close}>Back to navigation</button>
