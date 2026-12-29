@@ -51,7 +51,7 @@ export const enduranceLimits = {
   rest_seconds: { min: 1, max: 1800, increment: 1 },
 } as const
 
-const key = 'groundcontrol.mobility.v1'
+const key = 'groundcontrol.judge.mobility.v1'
 export type ProfileEdits = Partial<Record<Profile, Mobility>>
 
 export function configured(preset: Profile, edits: ProfileEdits = {}): Mobility {
