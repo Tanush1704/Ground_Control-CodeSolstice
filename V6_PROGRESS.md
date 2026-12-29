@@ -7,7 +7,7 @@ Preserve pending work. Each phase requires documentation, full tests, production
 
 ## Current work
 
-Phase F · verification passed
+Phase G · verification passed
 
 ### Verified checkpoints
 
@@ -18,6 +18,7 @@ ede9388bd5127a7f7c94245d89c20270d9947636 feat(v6): add persistent mobility onboa
 b624905447e072cd8410cacc42bc09d16fd4afa9 feat(v6): introduce personalised user mode
 c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
 8f6c4ea7f5c3ff2fcc3f7b7b2ae02539ea66dd65 refactor(v6): refine interface and accessibility
+ab0d5fb18ecd007684a519a107b83d3d398087e7 fix(v6): strengthen integration security and data integrity
 ```
 
 ### Working files at this update
@@ -26,25 +27,18 @@ c64e267a9c6259ebd10ae3b85be0b07c2feac205 feat(v6): introduce public judge mode
 M IMPLEMENTATION_PLAN.md
  M README.md
  M V6_PROGRESS.md
- M server/account_store.py
- M server/accounts.py
- M server/main.py
- M server/settings.py
- M server/test_accounts.py
- M src/components/AccountAccess.tsx
- M src/components/AccountMobilityPanel.tsx
- M src/components/UserMode.tsx
- M vite.config.ts
-?? tests/private-storage.test.mjs
+ M src/components/GuidedDemo.tsx
+ M src/main.tsx
+ M tests/community.test.mjs
 ```
 
 ### Pending and next step
 
-Commit F. Run G end-to-end Chrome journeys, demos, measurements, editor, accessibility and release verification.
+Commit Phase G validation and architecture notes, then append its hash in final release preparation, verify refs and create local tag.
 
 ### Known issues
 
-Local synthetic prototype. Production prerequisites are listed in README.
+No live building validation, physical device or screen reader certification. Hosting and real accounts require documented security follow-up.
 
 ## Milestone log
 
@@ -79,3 +73,11 @@ Local synthetic prototype. Production prerequisites are listed in README.
 - Phase F · browser and security review · 126 Python, 26 Node and production build passed. Fixed a browser harness context issue, then Chrome verified profile removal across two tabs, account retention and new setup after sign-in. Added Vite file-boundary regression and deployment requirements.
 
 - Phase F · verification passed · Final F suite passed 126 Python and 27 Node tests including file access restrictions. Production build, diff and isolation review passed.
+
+- Phase G · end-to-end verification · F committed ab0d5fb with clean tree. Started synthetic Chrome demo suite with local production preview 5181. Browser harness and test outputs in /tmp/gc-*.
+
+- Phase G · Chrome journeys and guided scenarios · Production preview passed signup, login, logout, restore, onboarding, 55→62 m edit, history deletion, building switches, search, first/third person, recovery and West outage reroute via East with 1.63 m walked. All ten tour steps, bench rest, alternate East bench, checkpoint demo, conflict, expiry, restoration and benchmark passed. OCR read OUT OF SERVICE and asked for clarification on the ambiguous sample. Academic import/edit gave 18 m Teaching lift vs 38 m Public lift.
+
+- Phase G · shared reports and lifecycle regression · Two-tab Judge report, route change to 46.4 m East and persistence after reload passed. Added tests for saved profile, in-place edit, abortion on logout and real versus simulated time. Updated outdated demo colour instructions.
+
+- Phase G · verification passed · All 155 tests passed (126 Python, 29 Node), TypeScript noEmit and production build passed. No lint script configured. Chrome checked final preview on 5186 and API on 8016 plus ten tour steps. Seven core text colour pairs exceeded 4.5:1. Saved 15 screenshots outside Git. All prior refs identical.
