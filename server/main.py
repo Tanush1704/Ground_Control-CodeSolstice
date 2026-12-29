@@ -1,10 +1,14 @@
 from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from .accounts import router as account_router
+from .account_store import AccountStoreUnavailable
 from .resilient_routes import SegmentRequest, routed, locked_fallbacks
 from .resilience import Strategy
 from .recovery import RecoveryInput, Reports, recover
@@ -30,6 +34,32 @@ app.add_middleware(
 
 app.include_router(report_router)
 app.include_router(building_router)
+
+app.include_router(account_router)
+
+
+@app.middleware("http")
+async def private_account_responses(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/account/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_errors(request: Request, error: RequestValidationError):
+    if request.url.path.startswith("/api/account/"):
+        # FastAPI's default validation response includes submitted input values.
+        messages = {"email": "Enter a valid email address", "password": "Check the password length"}
+        fields = {part for item in error.errors() for part in item["loc"] if isinstance(part, str)}
+        detail = ". ".join(message for field, message in messages.items() if field in fields)
+        return JSONResponse(status_code=422, content={"detail": detail or "Check the submitted account details"})
+    return await request_validation_exception_handler(request, error)
+
+
+@app.exception_handler(AccountStoreUnavailable)
+async def account_storage_error(_request: Request, _error: AccountStoreUnavailable):
+    return JSONResponse(status_code=503, content={"detail": "Account storage is temporarily unavailable"})
 
 
 @app.exception_handler(ReportStoreUnavailable)
