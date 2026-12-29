@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { accountRequest, AccountError, type AccountMobility, type Session } from './account-api'
 import { MobilityProfileEditor, profileLabel } from './MobilityProfileEditor'
 
-export function AccountMobilityPanel({ session, startSetup, pending, setPending, refreshSession, close, logout }: {
+export function AccountMobilityPanel({ session, startSetup, onSaved, pending, setPending, refreshSession, close, logout }: {
+  onSaved: () => void
   session: Session
   startSetup: boolean
   pending: boolean
@@ -62,6 +63,7 @@ export function AccountMobilityPanel({ session, startSetup, pending, setPending,
       })
       if (request.signal.aborted) return
       setProfile(savedProfile)
+      onSaved()
       restoreEditFocus.current = true
       setEditing(false)
       setSaved(true)
@@ -98,7 +100,7 @@ export function AccountMobilityPanel({ session, startSetup, pending, setPending,
         {saved && <p role="status">Mobility profile saved.</p>}
       </div>}
       <div className="account-actions">
-        <button className="account-secondary" disabled={pending} onClick={close}>Back to simulator</button>
+        <button className="account-secondary" disabled={pending} onClick={close}>Back to navigation</button>
         <button className="account-secondary" disabled={pending} onClick={logout}>{pending ? 'Signing out…' : 'Sign out'}</button>
       </div>
     </>}
