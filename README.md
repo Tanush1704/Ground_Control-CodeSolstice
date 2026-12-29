@@ -2,6 +2,29 @@
 
 GroundControl is an interactive indoor accessibility digital twin. The MVP models Grandview Mall, a synthetic shopping centre with a ground floor and a first floor. It compares conventional and profile-aware routes, animates visitors, and measures how infrastructure changes affect destination reachability. V2 adds visitor cameras, graph-based heatmaps, and a presenter-controlled demonstration.
 
+## V6 Phase A · Accounts
+
+Use **Sign in** to create an account or resume a session. **Continue as guest** opens the existing simulator. Register with an email address and a password of at least 12 characters. A session lasts seven days from sign-in. Signing out revokes the current browser session on the server.
+
+Install the dependencies using [Run locally](#run-locally). Launch the API and frontend preview in separate terminals from the V6 worktree.
+
+```sh
+.venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8006
+```
+
+```sh
+npm run build
+GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8006 npm run preview -- --port 5179 --strictPort
+```
+
+Open [the V6 preview](http://127.0.0.1:5179/). Use the same hostname on subsequent visits because the session cookie is host-only.
+
+- Private accounts, sessions, mobility profiles and throttling records use `.groundcontrol/accounts.sqlite3`. Set `GROUNDCONTROL_ACCOUNT_DB` to choose a dedicated file on a private persistent volume. Keep it separate from the building and report databases. The account repository uses transactional SQLite schema revisions via `PRAGMA user_version`. Back up the account database before upgrades and restrict access to backups.
+- Passwords use Argon2id. The server retains a digest of each session token. The browser uses an HttpOnly, SameSite=Lax cookie and keeps its session-specific CSRF token in memory. Account writes require the exact application origin and a custom request header. Profile writes and logout additionally require the CSRF token. Registration and login have per-address and per-email attempt limits.
+- Authenticated `GET /api/account/profile` returns the account's saved mobility profile or `null`. `PUT /api/account/profile` validates the existing mobility schema and saves only to the current account. Account profiles and public simulator settings are isolated. Public routes use the submitted simulator profile. Phase B will add onboarding and profile editing.
+- Local authentication works on HTTP loopback. For future HTTPS hosting, serve `/api/account/*` through the same HTTPS origin as the frontend, set `GROUNDCONTROL_ACCOUNT_ORIGIN` to that exact origin, and configure the trusted reverse proxy to preserve the public host and communicate the original HTTPS scheme. Secure cookies are enabled for HTTPS. The V5 split-origin deployment should keep serving its existing app.
+- Phase A has no email verification, password reset or account deletion UI. Public community reports and shared building data retain their existing V5 behavior.
+
 ## V5 building integration
 
 Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic GroundControl data. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
