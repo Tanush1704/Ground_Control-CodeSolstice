@@ -117,3 +117,22 @@ Store structured reports in SQLite through the standard library. The repository 
 - [x] Integrate building evidence, checkpoint recovery, scanner and saved reports, profile comparison, endurance, fallback routing, heatmaps and infrastructure metrics. Keep Grandview Mall and its fixed benchmarks available.
 - [x] Document the dataset format, provenance, local storage and limits of the schematic renderer. Verify a local checkpoint.
 - [ ] Optional OpenCV-assisted extraction is deferred. No image-based measurement inference is implemented. The permanent final-stage account, onboarding, profile privacy, everyday User Mode and public Judge/Demo Mode requirements remain above.
+
+## V6 · Personalised experience
+
+### Phase A · Authentication and accounts
+
+- [x] Add guest access, registration, sign-in and sign-out with persistent, expiring server sessions.
+- [x] Add a dedicated SQLite account repository and versioned migrations. Protect profile reads and writes by account identity. Keep public routing, report and building data independent of private profiles.
+- [x] Add Argon2id hashing, login throttling, origin checks and session-bound CSRF protection. Verify session lifecycle, account isolation, guest routing and database migrations.
+
+### Remaining phases
+
+- [ ] Phase B · One-time mobility onboarding and profile editing using the protected account API.
+- [ ] Phase C · Simplified everyday navigation with the visitor's saved profile and private journey history controls.
+- [ ] Phase D · Public Judge Mode with all six presets and the existing simulator demonstrations.
+- [ ] Phase E · Responsive visual design across the new experiences.
+- [ ] Phase F · End-to-end data integrity, account privacy and deletion controls.
+- [ ] Phase G · Full regression and browser verification, then create the local `v6.0.0` tag.
+
+The permanent final-stage requirement dated 18 December 2026 still applies.
