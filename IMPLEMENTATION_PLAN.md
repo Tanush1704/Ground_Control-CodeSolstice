@@ -136,7 +136,7 @@ Store structured reports in SQLite through the standard library. The repository 
 - [x] Phase C · Added saved-profile navigation with checkpoint recovery, shared evidence, voice guidance and bounded, clearable account history.
 - [x] Phase D · Public Judge Mode with six presets, guided demonstrations and separate persistent simulation reports.
 - [x] Phase E · Responsive mode headers, route example, map and demo shortcuts, focus restoration, labelled controls and status messages.
-- [ ] Phase F · End-to-end data integrity, account privacy and deletion controls.
+- [x] Phase F · Hardened storage boundaries, added account-scoped profile and history deletion, checked request isolation, routing and deployment constraints.
 - [ ] Phase G · Full regression and browser verification, then create the local `v6.0.0` tag.
 
 The permanent final-stage requirement dated 18 December 2026 still applies.
