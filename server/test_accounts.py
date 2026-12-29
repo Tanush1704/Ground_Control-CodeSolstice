@@ -1,0 +1,224 @@
+import asyncio
+import json
+import os
+import sqlite3
+import stat
+import tempfile
+import unittest
+from contextlib import closing
+from http.cookies import SimpleCookie
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+from server.accessibility import PRESETS
+from server.account_store import MIGRATIONS, AccountStoreUnavailable, SQLiteAccounts
+from server.accounts import SESSION_SECONDS, digest
+from server.main import app
+
+LOCAL_ORIGIN = "http://localhost:5179"
+PASSWORD = "A long test passphrase"
+ALICE = {"email": "alice@example.test", "password": PASSWORD}
+BOB = {"email": "bob@example.test", "password": PASSWORD}
+PROFILE = PRESETS["wheelchair"].model_dump(mode="json")
+
+
+class AccountTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = Path(directory) / "accounts.sqlite3"
+        self.buildings = Path(directory) / "buildings.sqlite3"
+        self.reports = Path(directory) / "reports.sqlite3"
+        self.enterContext(patch.dict(os.environ, {
+            "GROUNDCONTROL_ACCOUNT_DB": str(self.path), "GROUNDCONTROL_ACCOUNT_ORIGIN": "",
+            "GROUNDCONTROL_BUILDING_DB": str(self.buildings), "GROUNDCONTROL_REPORT_DB": str(self.reports),
+        }))
+        self.now = self.enterContext(patch("server.accounts.clock", return_value=1000))
+
+    async def request(self, path, method="GET", data=None, *, cookie=None, csrf=None, site=LOCAL_ORIGIN, **overrides):
+        url = urlsplit(site)
+        headers = {"host": url.netloc, "origin": site, "x-groundcontrol-request": "account"}
+        if cookie:
+            headers["cookie"] = cookie
+        if csrf:
+            headers["x-csrf-token"] = csrf
+        if data is not None:
+            headers["content-type"] = "application/json"
+        headers.update(overrides)
+        messages = []
+        body = json.dumps(data).encode() if data is not None else b""
+        start = True
+
+        async def receive():
+            nonlocal start
+            if start:
+                start = False
+                return {"type": "http.request", "body": body}
+            await asyncio.Event().wait()
+
+        async def send(message):
+            messages.append(message)
+
+        await asyncio.wait_for(app({
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1", "method": method, "scheme": url.scheme,
+            "path": "/api/" + path, "query_string": b"",
+            "server": (url.hostname, url.port or 443), "client": ("127.0.0.1", 10000),
+            "headers": [(key.encode(), value.encode()) for key, value in headers.items()],
+        }, receive, send), timeout=5)
+        start, *body_chunks = messages
+        raw = b"".join(chunk.get("body", b"") for chunk in body_chunks)
+        return start["status"], {k.decode(): v.decode() for k, v in start["headers"]}, json.loads(raw) if raw else None
+
+    async def account(self, credentials=ALICE, operation="register", status=201, **options):
+        code, headers, session = await self.request("account/" + operation, "POST", credentials, **options)
+        self.assertEqual(code, status)
+        self.assertEqual(headers["cache-control"], "no-store")
+        cookie = SimpleCookie(headers["set-cookie"])
+        item = next(iter(cookie.values()))
+        self.assertTrue(item["httponly"])
+        self.assertEqual(item["samesite"], "lax")
+        self.assertEqual(item["max-age"], str(SESSION_SECONDS))
+        self.assertEqual(item["path"], "/")
+        self.assertFalse(item["domain"])
+        return f"{item.key}={item.value}", session, item
+
+    async def test_session_rotation_logout_and_expiry(self):
+        first, _, _ = await self.account()
+        second, session, _ = await self.account({"email": "ALICE@EXAMPLE.TEST", "password": PASSWORD},
+                                               "login", 200, cookie=first)
+        self.assertNotEqual(first, second)
+        self.assertEqual((await self.request("account/session", cookie=first))[0], 401)
+        self.assertEqual((await self.request("account/session", cookie=second))[2], session)
+        status, headers, _ = await self.request("account/logout", "POST", cookie=second, csrf=session["csrf_token"])
+        self.assertEqual(status, 204)
+        self.assertIn("Max-Age=0", headers["set-cookie"])
+        self.assertEqual((await self.request("account/session", cookie=second))[0], 401)
+        third, _, _ = await self.account(ALICE, "login", 200)
+        self.now.return_value = 1000 + SESSION_SECONDS
+        self.assertEqual((await self.request("account/session", cookie=third))[0], 401)
+
+    async def test_account_profiles_are_private_and_persist_after_logout(self):
+        alice, session, _ = await self.account()
+        bob, other_session, _ = await self.account(BOB)
+        self.assertEqual((await self.request("account/profile", "PUT", PROFILE, cookie=alice, csrf=session["csrf_token"]))[0], 200)
+        self.assertIsNone((await self.request("account/profile", cookie=bob))[2])
+        modified = PRESETS["pedestrian"].model_dump(mode="json")
+        self.assertEqual((await self.request("account/profile", "PUT", modified, cookie=bob, csrf=other_session["csrf_token"]))[0], 200)
+        self.assertEqual((await self.request("account/profile", "PUT", {**PROFILE, "account_id": 2},
+                                             cookie=alice, csrf=session["csrf_token"]))[0], 422)
+        self.assertEqual((await self.request("account/profile"))[0], 401)
+        self.assertEqual((await self.request("account/profile", "PUT", PROFILE))[0], 401)
+        await self.request("account/logout", "POST", cookie=alice, csrf=session["csrf_token"])
+        restored, _, _ = await self.account(ALICE, "login", 200)
+        self.assertEqual((await self.request("account/profile", cookie=restored))[2], PROFILE)
+        self.assertEqual((await self.request("account/profile", cookie=bob))[2], modified)
+
+    async def test_writes_require_correct_origin_intent_and_session_csrf(self):
+        alice, session, _ = await self.account()
+        _, other, _ = await self.account(BOB)
+        for options in ({}, {"csrf": "wrong"}, {"csrf": other["csrf_token"]},
+                        {"csrf": session["csrf_token"], "origin": "https://foreign.example"},
+                        {"csrf": session["csrf_token"], "origin": ""},
+                        {"csrf": session["csrf_token"], "sec-fetch-site": "same-site"},
+                        {"csrf": session["csrf_token"], "x-groundcontrol-request": ""}):
+            with self.subTest(options=list(options)):
+                self.assertEqual((await self.request("account/profile", "PUT", PROFILE, cookie=alice, **options))[0], 403)
+                self.assertEqual((await self.request("account/logout", "POST", cookie=alice, **options))[0], 403)
+        self.assertIsNone((await self.request("account/profile", cookie=alice))[2])
+
+    async def test_cross_origin_registration_and_login_are_rejected(self):
+        for operation in ("register", "login"):
+            for options in ({"origin": "https://foreign.example"}, {"origin": ""}, {"x-groundcontrol-request": ""},
+                            {"sec-fetch-site": "cross-site"}, {"site": "http://foreign.example"}):
+                with self.subTest(operation=operation, options=options):
+                    self.assertEqual((await self.request("account/" + operation, "POST", ALICE, **options))[0], 403)
+        self.assertFalse(self.path.exists())
+
+    async def test_https_requires_configured_origin_and_uses_secure_host_cookie(self):
+        origin = "https://accounts.example.test"
+        self.assertEqual((await self.request("account/register", "POST", ALICE, site=origin))[0], 403)
+        with patch.dict(os.environ, {"GROUNDCONTROL_ACCOUNT_ORIGIN": origin}):
+            self.assertEqual((await self.request("account/register", "POST", ALICE))[0], 403)
+            cookie, _, item = await self.account(site=origin)
+            self.assertEqual(item.key, "__Host-groundcontrol-session")
+            self.assertTrue(item["secure"])
+            self.assertEqual((await self.request("account/session", cookie=cookie, site=origin))[0], 200)
+
+    async def test_passwords_and_sessions_use_private_storage(self):
+        cookie, _, item = await self.account()
+        with closing(sqlite3.connect(self.path)) as db:
+            password_hash = db.execute("SELECT password_hash FROM accounts").fetchone()[0]
+            stored = db.execute("SELECT digest FROM sessions").fetchone()[0]
+        self.assertTrue(password_hash.startswith("$argon2id$"))
+        self.assertNotIn(PASSWORD, password_hash)
+        self.assertEqual(stored, digest(item.value))
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        self.assertFalse(self.reports.exists())
+        self.assertFalse(self.buildings.exists())
+        with self.subTest("a fresh repository can read the active session"):
+            self.assertIsNotNone(SQLiteAccounts(self.path).account_for_session(digest(item.value), 1001))
+            self.assertEqual((await self.request("account/session", cookie=cookie))[0], 200)
+
+    async def test_account_db_cannot_point_to_public_simulation_store(self):
+        for path in (self.buildings, self.reports):
+            with self.subTest(path=path.name), patch.dict(os.environ, {"GROUNDCONTROL_ACCOUNT_DB": str(path)}):
+                self.assertEqual((await self.request("account/register", "POST", ALICE))[0], 503)
+                self.assertFalse(path.exists())
+
+    async def test_validation_does_not_echo_submitted_credentials(self):
+        for payload in ({**ALICE, "password": "private"}, {"email": "secret-value", "password": PASSWORD},
+                        {**ALICE, "unexpected": PASSWORD}, [{**ALICE}]):
+            status, headers, detail = await self.request("account/register", "POST", payload)
+            self.assertEqual(status, 422)
+            self.assertEqual(headers["cache-control"], "no-store")
+            for secret in (PASSWORD, "private", "secret-value", ALICE["email"]):
+                self.assertNotIn(secret, str(detail))
+
+    async def test_login_errors_are_generic_and_retries_are_throttled(self):
+        await self.account()
+        wrong = {**ALICE, "password": "wrong password"}
+        for attempt in range(8):
+            status, _, detail = await self.request("account/login", "POST", wrong)
+            self.assertEqual((status, detail), (401, {"detail": "Email or password is incorrect"}))
+        status, headers, _ = await self.request("account/login", "POST", ALICE)
+        self.assertEqual(status, 429)
+        self.assertIn("retry-after", headers)
+        self.assertEqual((await self.request("account/login", "POST", BOB))[2], detail)
+        self.assertEqual((await self.request("account/register", "POST", ALICE))[0], 409)
+        self.now.return_value += 900
+        await self.account(ALICE, "login", 200)
+
+    async def test_guest_and_account_routes_ignore_the_private_profile(self):
+        request = {"start": "entrance", "end": "cinema", "profile": "wheelchair"}
+        status, _, guest = await self.request("routes", "POST", request)
+        self.assertEqual(status, 200)
+        cookie, session, _ = await self.account()
+        self.assertEqual((await self.request("account/profile", "PUT", PRESETS["pedestrian"].model_dump(mode="json"),
+                                             cookie=cookie, csrf=session["csrf_token"]))[0], 200)
+        self.assertEqual((await self.request("routes", "POST", request, cookie=cookie))[2], guest)
+
+    async def test_migrations_refuse_an_unversioned_simulator_database(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("CREATE TABLE reports(id INTEGER PRIMARY KEY)")
+        self.assertEqual((await self.request("account/register", "POST", ALICE))[0], 503)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT name FROM sqlite_schema").fetchall(), [("reports",)])
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 0)
+
+    async def test_migrations_preserve_existing_data_and_refuse_newer_schema(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for statement in MIGRATIONS[0]:
+                db.execute(statement)
+            db.execute("PRAGMA user_version = 1")
+            db.execute("INSERT INTO accounts VALUES (1, ?, ?)", (ALICE["email"], "existing-hash"))
+            db.execute("INSERT INTO profiles VALUES (1, ?)", (json.dumps(PROFILE),))
+        repo = SQLiteAccounts(self.path)
+        self.assertEqual(repo.profile(1).model_dump(mode="json"), PROFILE)
+        self.assertEqual(SQLiteAccounts(self.path).credentials(ALICE["email"]), (1, "existing-hash"))
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], len(MIGRATIONS))
+            db.execute("PRAGMA user_version = 99")
+        with self.assertRaises(AccountStoreUnavailable):
+            repo.credentials(ALICE["email"])
+        self.assertEqual((await self.request("account/register", "POST", BOB))[0], 503)
