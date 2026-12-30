@@ -41,7 +41,7 @@ The private account database records the eight most recent distinct origin and d
 
 ## V6.1 · Guest Mode
 
-Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Guest Mode needs no account or profile setup. Earlier `?mode=judge` and `?mode=demo` links still open the same simulator. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **Building tools → From floor plan to accessible journey** for the editor walkthrough. Use **Benchmarks** to switch between disruptions, evidence and checkpoint scenarios.
+Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Guest Mode needs no account or profile setup. Earlier `?mode=judge` and `?mode=demo` links still open the same simulator. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **Building tools** to import or create a custom building. Use **Benchmarks** to switch between disruptions, evidence and checkpoint scenarios.
 
 The same routing engine serves both modes. Guest Mode uses device-local demo edits and retains the existing demo report header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
 
@@ -50,6 +50,10 @@ The same routing engine serves both modes. Guest Mode uses device-local demo edi
 Destination labels use the floor names supplied by the selected building. Imported seating must be marked measured before a planned rest can reset walking endurance. Profiles that require space beside a seat also need a measured clearance that fits. Operational reports cannot supply missing dimensions. Grandview retains its original model and demonstrations.
 
 Live evidence is rechecked at the next known expiry, alongside periodic report refresh. If a remaining dependency loses verification, simulation playback pauses while GroundControl checks the route from the current position and remaining walking budget. Unrelated changes need no reroute. If only a fallback changes, GroundControl can reassess backups without replacing the route. Expired evidence is shown as stale while awaiting the server, and an uncertain route can be previewed without activating guidance. Guest evidence walkthroughs retain their own simulated clock.
+
+### Grandview Cinema route
+
+With the manual wheelchair profile, Main entrance to Cinema via the West elevator measures **39.08 m of total travel**, including **34.48 m of walking** and **4.6 m of lift travel**. A 35 m allowance leaves about **0.5 m** on arrival. Limits of 16 m and 25 m cannot complete this journey with the default seating configuration. Diagnostics show the approach to each relevant bench and the walking distance remaining from that seat without another rest. Lift travel leaves the current walking allowance untouched.
 
 ### Navigation and accessibility
 
@@ -81,33 +85,19 @@ Before any public pilot, implement the account lifecycle and moderation requirem
 
 ## V5 building integration
 
-Use the building selector to switch between **Grandview Mall**, **Northbridge Learning Centre**, and locally imported buildings. Grandview Mall retains its earlier navigation and reporting demos. Northbridge and its two schematic floor plans are original synthetic data created for the V5 demonstration. They represent a fictional academic building and do not describe a real site. The source and reference-layer provenance travel with the JSON document.
+Grandview Mall is the only default building. Open **Building tools** to import a dataset or create and edit a building. Importing the same normalized document opens the existing model. Use a distinct name when creating an intentional copy.
+
+The [Northbridge JSON fixture](data/academic.json) provides a reusable synthetic example with two floors and reference plans. It is available as a manual import and for multi-floor regression tests. All measurements and reference images in this example are fictional. Use **Export building JSON** to save an imported document.
 
 ### Import and edit
 
-1. In **From floor plan to accessible journey**, select **Import academic walkthrough**. It imports an editable copy with the Teaching lift marked estimated. You can export the original academic JSON from its catalog entry to get a complete format example.
-2. In the editor, choose a floor and upload a PNG, JPG or PDF. Select the PDF page before uploading. Rendering happens in the browser and stores the selected page as a raster reference. Mark two points and enter a known distance to calibrate that layer. The plan scale does not supply doorway width, ramp slope or turning clearance.
-3. Add or move landmarks on the reference or by entering coordinates. Choose entrances, destinations, elevator landings, or seats. Connect landmarks and enter measured widths, thresholds, door operation, surface, turning clearance, elevator cabin size, or step counts where applicable. A ramp’s slope is derived from the entered elevations and run. Mark estimated and unknown values explicitly.
-4. Save and open the building. The app validates the document, generates its graph and schematic 3D view, and warns about disconnected groups. In the walkthrough, change the Teaching lift measurement to **measured** using the fictional survey and compare Manual wheelchair with Powered wheelchair. Under the default presets, the shorter Teaching lift route is usable for the manual profile and the powered profile takes the Public lift.
+1. In the editor, choose a floor and upload a PNG, JPG or PDF. Select the PDF page before uploading. Rendering happens in the browser and stores the selected page as a raster reference. Mark two points and enter a known distance to calibrate that layer. The plan scale does not supply doorway width, ramp slope or turning clearance.
+2. Add or move landmarks on the reference or by entering coordinates. Choose entrances, destinations, elevator landings, or seats. Connect landmarks and enter measured widths, thresholds, door operation, surface, turning clearance, elevator cabin size, or step counts where applicable. A ramp’s slope is derived from the entered elevations and run. Mark estimated and unknown values explicitly.
+3. Save and open the building. The app validates the document, generates its graph and schematic 3D view, and warns about disconnected groups.
 
 The version 1 document uses metres, zero-based consecutive floor IDs, a shared floor height, and plan coordinates centred in each floor footprint. Connections are undirected. Room footprints are optional rectangles. Reference plans are optional embedded PNG or JPEG images. JSON can also carry initial time-bounded fixture observations. The editor saves revisions and supports saving a separate copy. An old browser session must reload after another session saves a newer revision. Each building has separate evidence and persistent report storage. The old Grandview report database remains in its original location.
 
 The generic 3D view is a schematic generated from floor slabs, room footprints and paths. It does not reconstruct walls or infer measurements from images. Measured status records the author’s declaration. Accessibility conclusions depend on the quality of the supplied survey and evidence. The prototype uses a single local server, with no authenticated survey provenance or hosted multi-user deployment. OpenCV-assisted extraction is deferred.
-
-### V5 local preview
-
-In the V5 worktree, install the dependencies using [Run locally](#run-locally), then run the API and preview in separate terminals.
-
-```sh
-.venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port 8005
-```
-
-```sh
-npm run build
-GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8005 npm run preview -- --port 5178 --strictPort
-```
-
-Open [the V5 preview](http://127.0.0.1:5178/). Imported buildings are stored under `.groundcontrol/` by default. Use `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_REPORT_DB` to select different local files.
 
 ## V4.2 community reporting
 
