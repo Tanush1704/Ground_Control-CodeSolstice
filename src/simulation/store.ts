@@ -516,14 +516,16 @@ export const useSimulator = create<Simulator>((set, get) => {
       reset()
     },
     revisePersonal: mobility => {
-      const { motion, status, recoveryBusy, recoveryRest, recoveryHold } = get()
-      set({ mobility, profile: mobility.preset, status: status === 'running' ? 'paused' : status })
-      if (recoveryBusy || recoveryRest || recoveryHold || segmentPosition(motion) || (motion.restElapsed ?? 0) > 0) {
-        holdRecovery('Your profile changed. When safe, confirm a landmark to check your remaining route.')
-      } else if (status === 'arrived') {
+      const { motion, status, recoveryBusy, recoveryRest, recoveryHold, confirmationCurrent } = get()
+      const unconfirmedProgress = (status === 'running' || status === 'paused') && Boolean(motion.previous) && !confirmationCurrent
+      set({ mobility, profile: mobility.preset, status: status === 'running' ? 'paused' : status,
+        notice: null, recoveryMessage: null })
+      if (status === 'arrived') {
         reset()
+      } else if (recoveryBusy || recoveryRest || recoveryHold || unconfirmedProgress || segmentPosition(motion) || (motion.restElapsed ?? 0) > 0) {
+        holdRecovery('Profile changed. Confirm a landmark to check your remaining route.')
       } else {
-        replan('Your mobility profile changed.', [])
+        replan('Route checked for your active profile.', [])
       }
     },
     disposePersonal: () => {
@@ -623,7 +625,8 @@ export const useSimulator = create<Simulator>((set, get) => {
       }
       const next = moved.index >= moved.legs.length && !currentRest(moved) ? routes?.accessible && moved.node === end ? 'arrived' : 'blocked' : status
       const leftCheckpoint = motion.node !== moved.node || motion.index !== moved.index || moved.progress > 0
-      set(state => ({ motion: moved, status: next, confirmationCurrent: state.confirmationCurrent && !leftCheckpoint }))
+      set(state => ({ motion: moved, status: next, confirmationCurrent: state.confirmationCurrent && !leftCheckpoint,
+        ...(next === 'arrived' ? { notice: null, recoveryMessage: null, disruption: null } : {}) }))
     },
   }
 })
