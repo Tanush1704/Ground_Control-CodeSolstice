@@ -1,3 +1,4 @@
+import { SharedReportWriteDisabled } from '../simulation/api'
 import { MessageSquare } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -40,8 +41,8 @@ export function CommunityReports({ personal = false }: { personal?: boolean }) {
       setMessage(result.duplicate ? 'This observation was already saved. Its original expiry is unchanged.' : 'Community report saved.')
       setLandmark('')
       setFeature('')
-    } catch {
-      setMessage('Could not save the report. Check the source and try again.')
+    } catch (issue) {
+      setMessage(issue instanceof SharedReportWriteDisabled ? issue.message : 'Could not save the report. Check the source and try again.')
     } finally {
       setSaving(false)
     }
