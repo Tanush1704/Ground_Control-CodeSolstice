@@ -10,10 +10,13 @@ from urllib.parse import urlsplit
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, field_validator, model_validator
 
-from .account_store import AccountMobility, AccountRepository, DuplicateAccount, JourneySummary, SQLiteAccounts
+from .account_store import (
+    PROFILE_NAME_LIMIT, AccountMobility, AccountRepository, DuplicateAccount, JourneySummary,
+    ProfileCollection, ProfileNotFound, SQLiteAccounts,
+)
 from .building_api import building_scope
 from .buildings import Id
 from .mall_graph import building
@@ -210,8 +213,75 @@ def put_profile(profile: AccountMobility, session: WriteSession, store: Store) -
 
 @router.delete("/profile", status_code=204)
 def delete_profile(session: WriteSession, store: Store):
-    store.delete_profile(session.account_id)
+    store.clear_profile_data(session.account_id)
     return Response(status_code=204)
+
+
+ProfileId = Annotated[int, Path(gt=0, le=2**53 - 1)]
+ProfileName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=PROFILE_NAME_LIMIT)]
+
+
+class ProfileFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: ProfileName | None = None
+    mobility: AccountMobility | None = None
+
+    @field_validator("name")
+    @classmethod
+    def readable_name(cls, name: str | None) -> str | None:
+        if name is not None and not name.isprintable():
+            raise ValueError("Use printable characters in the profile name")
+        return name
+
+
+class NewProfile(ProfileFields):
+    name: ProfileName
+    mobility: AccountMobility
+
+
+class ProfileUpdate(ProfileFields):
+    @model_validator(mode="after")
+    def has_change(self):
+        if self.name is None and self.mobility is None:
+            raise ValueError("Provide a name or mobility settings")
+        return self
+
+
+@router.get("/profiles")
+def list_profiles(request: Request, session: Current, store: Store) -> ProfileCollection:
+    verify_session_token(request.headers.get("x-csrf-token", ""), session)
+    return store.profiles(session.account_id)
+
+
+@router.post("/profiles", status_code=201)
+def create_profile(payload: NewProfile, session: WriteSession, store: Store) -> ProfileCollection:
+    return store.create_profile(session.account_id, payload.name, payload.mobility)
+
+
+@router.patch("/profiles/{profile_id}")
+def update_profile(profile_id: ProfileId, payload: ProfileUpdate, session: WriteSession, store: Store) -> ProfileCollection:
+    return store.update_profile(session.account_id, profile_id, payload.name, payload.mobility)
+
+
+@router.post("/profiles/{profile_id}/duplicate", status_code=201)
+def duplicate_profile(profile_id: ProfileId, session: WriteSession, store: Store) -> ProfileCollection:
+    return store.duplicate_profile(session.account_id, profile_id)
+
+
+@router.put("/profiles/{profile_id}/active")
+def activate_profile(profile_id: ProfileId, session: WriteSession, store: Store) -> ProfileCollection:
+    return store.activate_profile(session.account_id, profile_id)
+
+
+@router.delete("/profiles/{profile_id}")
+def remove_profile(profile_id: ProfileId, session: WriteSession, store: Store) -> ProfileCollection:
+    return store.remove_profile(session.account_id, profile_id)
+
+
+@router.delete("/profiles")
+def clear_profiles_and_journeys(session: WriteSession, store: Store) -> ProfileCollection:
+    store.clear_profile_data(session.account_id)
+    return ProfileCollection(profiles=[], active_id=None)
 
 
 class JourneyInput(BaseModel):
