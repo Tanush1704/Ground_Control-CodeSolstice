@@ -262,9 +262,101 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
             rows = (await self.request("account/journeys", cookie=cookie, csrf=session["csrf_token"]))[2]
             self.assertEqual(len(rows), expected)
 
+    async def test_new_accounts_get_five_editable_starters_and_login_never_reseeds(self):
+        first, session, _ = await self.account()
+        auth = {"cookie": first, "csrf": session["csrf_token"]}
+        status, headers, initial = await self.request("account/profiles", **auth)
+        self.assertEqual((status, headers["cache-control"]), (200, "no-store"))
+        self.assertIsNone(initial["active_id"])
+        self.assertEqual([row["name"] for row in initial["profiles"]],
+                         ["Manual wheelchair", "Powered wheelchair", "Mobility scooter",
+                          "Crutch-assisted mobility", "Limited walking endurance"])
+        for row, preset in zip(initial["profiles"], ("wheelchair", "powered", "scooter", "crutches", "elderly")):
+            expected = PRESETS[preset].model_dump(mode="json")
+            if preset == "elderly":
+                expected["endurance"]["max_distance"] = 16
+            self.assertEqual(row["mobility"], expected)
+        last = None
+        for profile in initial["profiles"]:
+            self.assertEqual((await self.request(f"account/profiles/{profile['id']}", "DELETE", **auth))[0], 200)
+            last = profile
+        second, session, _ = await self.account(ALICE, "login", 200, cookie=first)
+        auth = {"cookie": second, "csrf": session["csrf_token"]}
+        self.assertEqual((await self.request("account/profiles", **auth))[2], {"active_id": None, "profiles": []})
+        custom = dict(PRESETS["pedestrian"].model_dump(mode="json"), custom=True)
+        status, _, record = await self.request("account/profiles", "POST", {"name": "My route", "mobility": custom}, **auth)
+        self.assertEqual(status, 201)
+        self.assertGreater(record["profiles"][0]["id"], last["id"])
+        self.assertEqual(record["profiles"][0]["mobility"], custom)
+
+    async def test_independent_profiles_history_and_account_boundaries(self):
+        first, alice, _ = await self.account()
+        other, bob, _ = await self.account(BOB)
+        owner = {"cookie": first, "csrf": alice["csrf_token"]}
+        stranger = {"cookie": other, "csrf": bob["csrf_token"]}
+        status, _, result = await self.request("account/profiles", **owner)
+        starter = result["profiles"][0]
+        path = f"account/profiles/{starter['id']}"
+        self.assertEqual((await self.request(path + "/active", "PUT", **owner))[2]["active_id"], starter["id"])
+        history = {"start": "entrance", "end": "cinema"}
+        self.assertEqual((await self.request("account/journeys", "POST", history, **owner))[0], 200)
+        self.assertEqual((await self.request("account/profiles", cookie=first))[0], 403)
+        self.assertEqual((await self.request("account/profiles"))[0], 401)
+        self.assertEqual((await self.request("account/profiles", cookie=other, csrf=alice["csrf_token"]))[0], 403)
+        for verb, suffix, data in (("PATCH", "", {"name": "Outside account"}), ("DELETE", "", None),
+                                    ("PUT", "/active", None), ("POST", "/duplicate", None)):
+            self.assertEqual((await self.request(path + suffix, verb, data, **stranger))[0], 404)
+        status, _, result = await self.request(path + "/duplicate", "POST", **owner)
+        self.assertEqual(status, 201)
+        copy = result["profiles"][-1]
+        self.assertEqual(copy["mobility"], starter["mobility"])
+        self.assertEqual(result["active_id"], starter["id"])
+        copy_path = f"account/profiles/{copy['id']}"
+        edited = PRESETS["scooter"].model_dump(mode="json")
+        result = (await self.request(copy_path, "PATCH", {"name": "Test alternative", "mobility": edited}, **owner))[2]
+        self.assertEqual(result["profiles"][0], starter)
+        self.assertEqual(result["profiles"][-1]["mobility"], edited)
+        self.assertEqual(result["profiles"][-1]["name"], "Test alternative")
+        self.assertEqual((await self.request(copy_path + "/active", "PUT", **owner))[2]["active_id"], copy["id"])
+        self.assertEqual((await self.request("account/profile", **owner))[2], edited)
+        self.assertIsNone((await self.request(copy_path, "DELETE", **owner))[2]["active_id"])
+        self.assertEqual(len((await self.request("account/journeys", **owner))[2]), 1)
+        self.assertEqual((await self.request("account/profiles", "DELETE", **owner))[2],
+                         {"active_id": None, "profiles": []})
+        self.assertEqual((await self.request("account/journeys", **owner))[2], [])
+        self.assertEqual(len((await self.request("account/profiles", **stranger))[2]["profiles"]), 5)
+
+    async def test_v6_migration_preserves_saved_profile_session_and_history(self):
+        recorded = {"building_id": "mall", "building_name": "Grandview Mall", "start": "entrance",
+                    "end": "cinema", "origin": "Main entrance", "destination": "Cinema"}
+        saved = PRESETS["pedestrian"].model_dump(mode="json") | {"custom": True}
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for migration in MIGRATIONS[:3]:
+                for statement in migration:
+                    db.execute(statement)
+            db.execute("PRAGMA user_version = 3")
+            db.execute("INSERT INTO accounts VALUES (1, ?, 'saved-hash'), (2, ?, 'other-hash')", (ALICE["email"], BOB["email"]))
+            db.execute("INSERT INTO profiles VALUES (1, ?)", (json.dumps(saved),))
+            db.execute("INSERT INTO sessions VALUES ('session-digest', 1, 3000)")
+            db.execute("INSERT INTO journeys VALUES (1, 1, 'mall', 'entrance', 'cinema', ?)", (json.dumps(recorded),))
+        repo = SQLiteAccounts(self.path)
+        self.assertEqual(repo.account_for_session("session-digest", 1000), (1, ALICE["email"], 3000))
+        collection = repo.profiles(1)
+        self.assertEqual(len(collection.profiles), 1)
+        self.assertEqual(collection.active_id, collection.profiles[0].id)
+        self.assertEqual(collection.profiles[0].mobility.model_dump(mode="json"), saved)
+        self.assertEqual(repo.journeys(1)[0].model_dump(), recorded)
+        self.assertIsNone(repo.profiles(2).active_id)
+        self.assertEqual(len(repo.profiles(2).profiles), 5)
+        self.assertEqual(SQLiteAccounts(self.path).profiles(1), collection)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+
     async def test_judge_requests_cannot_use_private_endpoints_with_an_existing_cookie(self):
         cookie, session, _ = await self.account()
-        for endpoint in ("session", "profile", "journeys"):
+        for endpoint in ("session", "profile", "profiles", "journeys"):
             status, headers, body = await self.request("account/" + endpoint, cookie=cookie,
                 csrf=session["csrf_token"], **{"x-groundcontrol-mode": "judge"})
             self.assertEqual((status, headers["cache-control"]), (403, "no-store"))
@@ -273,7 +365,7 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
     async def test_corrupt_private_records_fail_closed(self):
         cookie, _, _ = await self.account()
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("INSERT INTO profiles SELECT id, 'private-corrupt-record' FROM accounts")
+            db.execute("UPDATE mobility_profiles SET mobility = 'private-corrupt-record', active = 1 WHERE id = 1")
         status, _, body = await self.request("account/profile", cookie=cookie)
         self.assertEqual(status, 503)
         self.assertNotIn("private-corrupt-record", str(body))
