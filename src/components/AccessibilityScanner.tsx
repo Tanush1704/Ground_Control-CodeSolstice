@@ -99,8 +99,8 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
       if (attempt !== request.current) return
       setCamera('off')
       setMessage(error instanceof DOMException && error.name === 'NotAllowedError'
-        ? 'Camera permission was denied. Upload a photo or scan a sample.'
-        : 'A camera could not be opened. Upload a photo or scan a sample.')
+        ? 'Camera permission was denied. You can upload a photo instead.'
+        : 'A camera could not be opened. You can upload a photo instead.')
     }
   }
 
@@ -126,11 +126,13 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
   async function runScan(frame: () => HTMLCanvasElement | Promise<HTMLCanvasElement>, input: ScanInput, label: string, sampleId?: string) {
     stopCamera()
     clearReview()
-    setWork('Reading the image locally…')
+    setWork('Opening the on-device scanner…')
     setMessage('')
     try {
       const image = await frame()
       const model = await models()
+      if (!alive.current) return
+      setWork('Reading text and checking for objects…')
       const result = await model.scan(image)
       if (!alive.current) return
       setScan({ result, preview: image.toDataURL('image/jpeg', .85), input, label, sampleId })
@@ -257,7 +259,7 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
         <h2 ref={heading} id="scanner-title" tabIndex={-1}>{demo ? 'See it. Report it. Reroute.' : 'Accessibility scanner'}</h2></div>
       <button className="resilience-button" aria-label="Close scanner" onClick={close}><X size={17} /></button>
     </div>
-    <p>Scan a notice or a possible obstruction for the active building. Images and detected text stay in this browser. The simulator receives only a report you confirm.</p>
+    <p className="scanner-intro">Read a notice or inspect a possible obstruction. The photo and extracted text stay on this device. Review what the scanner finds before sharing an observation.</p>
     {demo && <div className="scanner-demo">
       <p>{!demoReported ? 'Scan the West elevator sample. Review the detected text, then confirm the outage at the ground-floor West elevator lobby.'
         : eastRoute ? 'The confirmed West elevator disruption changed the route. The East elevator has a separate current simulated inspection.'
@@ -282,18 +284,24 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
     </div>
     {camera === 'live' && <video ref={video} aria-label="Live camera preview" autoPlay muted playsInline onCanPlay={() => setFrameReady(true)} />}
     {camera === 'starting' && <p role="status">Waiting for camera permission…</p>}
-    {(work || message) && <p className="scanner-status" role="status">{work || message}</p>}
+    <div role="status" aria-live="polite">{(work || message) && <p className="scanner-status">{work || message}</p>}</div>
     {scan && <div className="scanner-review">
-      <figure><img src={scan.preview} alt={scan.label} /><figcaption>{scan.label}</figcaption></figure>
-      <form onSubmit={event => void submit(event)}>
-        <h3>Review machine output</h3>
-        <p role="status">{notice ? 'Possible notice · ' + notice : 'Clarification needed. No clear, current disruption notice was identified.'}</p>
+      <div className="scan-findings">
+        <h3>Review the scan</h3>
+        <p className="scan-recognition" data-found={Boolean(notice)} role="status">
+          {notice ? 'Possible notice · ' + notice : 'Clarification needed. No clear, current disruption notice was identified.'}
+        </p>
+        <figure><img src={scan.preview} alt={scan.label} /><figcaption>{scan.label}</figcaption></figure>
         <label>Detected text · edit if needed<textarea aria-label="Detected text" rows={3} value={transcript} placeholder={scan.result.text === null ? 'OCR unavailable' : 'No readable text'}
           onChange={event => { setTranscript(event.target.value); setConfirmed(false) }} /></label>
         <p>{scan.result.objects === null ? 'Object detection unavailable.' : scan.result.objects.length
           ? 'Possible objects · ' + scan.result.objects.join(', ') : 'No supported objects detected.'}
-          {' '}A photo cannot verify passage clearance or whether an object actually blocks the route.</p>
+          {' '}Check the passage in person before drawing conclusions about clearance.</p>
         {speak && <button className="resilience-button" type="button" onClick={speakSummary}><Volume2 size={17} /> Speak scan summary</button>}
+      </div>
+      <form className="scan-confirmation" onSubmit={event => void submit(event)}>
+        <h3>Confirm an observation</h3>
+        <p>Select the place and what you can verify yourself. A scan alone leaves the route unchanged.</p>
         <label>Infrastructure landmark<select aria-label="Infrastructure landmark" required value={landmark}
           onChange={event => { setLandmark(event.target.value); setFeature(''); setConfirmed(false) }}>
           <option value="">Choose a landmark you can identify</option>
@@ -310,16 +318,17 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
           <option value="notice">A current notice says the feature is unavailable</option>
           <option value="obstruction">An object is blocking the passage</option>
         </select></label>
-        <label>Report validity<select aria-label="Report validity" value={minutes} onChange={event => setMinutes(Number(event.target.value))}>
-          {[5, 15, 30].map(value => <option value={value} key={value}>{value} minutes of simulated time</option>)}
+        <label>Keep the observation current for<select aria-label="Report validity" value={minutes} onChange={event => setMinutes(Number(event.target.value))}>
+          {[5, 15, 30].map(value => <option value={value} key={value}>{value} minutes</option>)}
         </select></label>
         <label className="scanner-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
           <span>I confirm this landmark and disruption.</span></label>
+        <p id="scanner-observation-scope">Confirm disruption applies to this journey. {demo ? 'The guided sample is simulated.' : 'A shared report also appears in Community reports. Routing uses it where shared evidence is enabled.'}</p>
         <div className="scanner-actions">
-          <button className="checkpoint-primary" disabled={working || evidenceBusy || routingBusy || !confirmed || !kind || !feature}>
+          <button className="checkpoint-primary" aria-describedby="scanner-observation-scope" disabled={working || evidenceBusy || routingBusy || !confirmed || !kind || !feature}>
             {reporting ? 'Saving report…' : 'Confirm disruption'}
           </button>
-          {!demo && <button className="resilience-button" type="button" disabled={working || !confirmed || !kind || !feature}
+          {!demo && <button className="resilience-button" aria-describedby="scanner-observation-scope" type="button" disabled={working || !confirmed || !kind || !feature}
             onClick={() => void submitCommunity()}>Save community report</button>}
           <button className="resilience-button" type="button" disabled={reporting} onClick={() => {
             clearReview()
