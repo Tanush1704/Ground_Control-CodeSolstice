@@ -10,7 +10,7 @@ const vite = await createServer({
 after(() => vite.close())
 
 const { advance, atNode, currentRest, handoff, restProgress, legDistance, rawProgress, motionFloor, motionPosition, plannedStatus } = await vite.ssrLoadModule('/src/simulation/motion.ts')
-const { liftDoorOffset, makeFloor } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
+const { liftDoorOffset, makeFloor, verticalFlights } = await vite.ssrLoadModule('/src/simulation/geometry.ts')
 const { mall, nodes, profiles } = await vite.ssrLoadModule('/src/simulation/mall.ts')
 const { addEvidence, advanceEvidence, evidenceChanges, exampleEvidence } = await vite.ssrLoadModule('/src/simulation/evidence.ts')
 const { changedFixtures, disruptionEffect, remainingItinerary } = await vite.ssrLoadModule('/src/simulation/resilience.ts')
@@ -89,6 +89,51 @@ test('wheelchair and standing camera eye heights differ', () => {
   assert.ok(eyes.elderly > eyes.wheelchair)
 })
 
+test('every Grandview passage stays on a floor or lift platform and clears static obstacles', () => {
+  const surfaces = [0, 1].map(level => makeFloor(level))
+  const [west, east] = Object.values(mall.accessibility.lifts)
+  const inside = (x, z, centerX, centerZ, width, depth) =>
+    Math.abs(x - centerX) <= width / 2 + .001 && Math.abs(z - centerZ) <= depth / 2 + .001
+  for (const edge of mall.edges) {
+    const a = nodes[edge.from], b = nodes[edge.to]
+    if (a.floor !== b.floor) continue
+    for (let i = 0; i <= 100; i++) {
+      const [x, y, z] = motionPosition(onEdge(edge, i / 100), 'building')
+      const foot = y - a.floor * mall.floorHeight - .12
+      const shapes = surfaces[a.floor]
+      assert.ok(shapes.some(shape => shape.finish === 'stone' && inside(x, z, shape.at[0], shape.at[2], shape.size[0], shape.size[2])) ||
+        [west, east].some(lift => inside(x, z, lift.x, lift.front - lift.cabinDepth / 2, lift.cabinWidth, lift.cabinDepth)),
+      edge.from + ' → ' + edge.to + ' is off its modeled support')
+      const obstruction = shapes.find(shape => {
+        if (shape.at[1] + shape.size[1] / 2 < foot + .22 || shape.at[1] - shape.size[1] / 2 > foot + 1.74) return false
+        const dx = Math.max(0, Math.abs(x - shape.at[0]) - shape.size[0] / 2)
+        const dz = Math.max(0, Math.abs(z - shape.at[2]) - shape.size[2] / 2)
+        return Math.hypot(dx, dz) < .36
+      })
+      assert.equal(obstruction, undefined, edge.from + ' → ' + edge.to + ' intersects a wall, rail or fixture')
+    }
+  }
+})
+
+test('upper concourse crosses the stair and escalator mouths beyond their handrails', () => {
+  assert.equal(verticalFlights.length, 2)
+  for (const { bottom, top } of verticalFlights) {
+    const concourse = mall.edges.find(edge => edge.from === top.id)
+    assert.ok(concourse)
+    assert.equal(nodes[concourse.to].floor, top.floor)
+    // Leave the upper walking line clear of the handrails at the end of the flight.
+    assert.ok(top.z - nodes[concourse.to].z >= .6)
+    assert.ok(top.z < bottom.z)
+  }
+  for (const [key, lift] of Object.entries(mall.accessibility.lifts)) {
+    for (const floor of ['ground', 'upper']) {
+      const id = key.replace('_lift', '_' + floor)
+      assert.ok(nodes[id].z - lift.front >= .55)
+      assert.ok(Math.abs(nodes[id + '_cabin'].z - (lift.front - lift.cabinDepth / 2)) < .001)
+    }
+  }
+})
+
 test('an elevator ride changes the physical elevation and floor guidance', () => {
   const rider = onEdge(elevator, .5)
   assert.equal(motionFloor(rider), null)
@@ -116,11 +161,11 @@ test('an inaccessible reroute holds a paused visitor in place unless immediate c
 })
 
 test('out-of-service lift doors stay closed at the landing but clear an occupied threshold', () => {
-  assert.equal(liftDoorOffset(0, -1, true, false, false).displacement, .41)
-  assert.equal(liftDoorOffset(0, -1, true, true, false).displacement, 1.18)
-  assert.deepEqual(liftDoorOffset(0, -1.32, true, false, true), { displacement: 1.18, immediate: true })
-  assert.equal(liftDoorOffset(0, -1.32, false, true, false).displacement, .41)
-  assert.equal(liftDoorOffset(1.2, -1.32, true, true, false).displacement, .41)
+  assert.equal(liftDoorOffset(0, .32, true, false, false).displacement, .41)
+  assert.equal(liftDoorOffset(0, .32, true, true, false).displacement, 1.18)
+  assert.deepEqual(liftDoorOffset(0, 0, true, false, true), { displacement: 1.18, immediate: true })
+  assert.equal(liftDoorOffset(0, 0, false, true, false).displacement, .41)
+  assert.equal(liftDoorOffset(1.2, 0, true, true, false).displacement, .41)
 })
 
 test('walking stops at a scheduled bench until the full rest is taken', () => {
