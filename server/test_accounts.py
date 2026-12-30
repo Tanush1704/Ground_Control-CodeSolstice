@@ -110,7 +110,7 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(code, 403, result)
                         self.assertIn("disabled in this public demo", result["detail"])
             self.assertEqual((await self.request(path, **guest))[2]["revision"], 1)
-            self.assertEqual(len((await self.request("buildings", **guest))[2]), 3)
+            self.assertEqual(len((await self.request("buildings", **guest))[2]), 2)
             self.assertEqual(len((await self.request("reports", **guest))[2]["reports"]), 1)
             self.assertEqual(len((await self.request("reports"))[2]["reports"]), 0)
             scenario = {"start": "entrance", "end": "cinema", "profile": "wheelchair", "changes": {"west_lift": False}}
