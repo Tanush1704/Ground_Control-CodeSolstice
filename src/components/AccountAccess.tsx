@@ -7,6 +7,7 @@ import { UserMode } from './UserMode'
 import { useSimulator } from '../simulation/store'
 import { guestModePath } from '../simulation/guestMode'
 import { AccountMobilityPanel } from './AccountMobilityPanel'
+import { useAccountProfiles } from './useAccountProfiles'
 import './account-access.css'
 
 type View = 'login' | 'register' | 'account'
@@ -22,20 +23,19 @@ export function AccountAccess() {
   const signInButton = useRef<HTMLButtonElement>(null)
   const accountButton = useRef<HTMLButtonElement>(null)
   const [opened, setOpened] = useState(false)
-  const [startSetup, setStartSetup] = useState(false)
+  const [startCreate, setStartCreate] = useState(false)
   const sessionRef = useRef<Session | null>(null)
   const refreshVersion = useRef(0)
   const changingCredentials = useRef(false)
   const channel = useRef<BroadcastChannel | null>(null)
-  const [profileRevision, setProfileRevision] = useState(0)
   const [restoring, setRestoring] = useState(true)
   const register = view === 'register'
 
-  const replaceSession = useCallback((next: Session | null, setup = false) => {
+  const replaceSession = useCallback((next: Session | null) => {
     if (sessionRef.current?.csrf_token === next?.csrf_token) return
     sessionRef.current = next
     setSession(next)
-    setStartSetup(setup)
+    setStartCreate(false)
     setPending(false)
     setMessage('')
     setView(next ? 'account' : 'login')
@@ -53,10 +53,17 @@ export function AccountAccess() {
     })
   }, [replaceSession])
 
+  const announceProfileChange = useCallback(() => channel.current?.postMessage('profile'), [])
+  const profiles = useAccountProfiles(session, refreshSession, announceProfileChange)
+  const reloadProfiles = profiles.reload
+
   useEffect(() => {
     refreshSession()
     function onPageVisible() {
-      if (!document.hidden) refreshSession()
+      if (!document.hidden) {
+        refreshSession()
+        reloadProfiles()
+      }
     }
     window.addEventListener('focus', onPageVisible)
     window.addEventListener('pageshow', onPageVisible)
@@ -68,7 +75,7 @@ export function AccountAccess() {
           // A stale editor must not overwrite an edit or deletion from another tab.
           dialog.current?.close()
           useSimulator.getState().pause()
-          setProfileRevision(value => value + 1)
+          reloadProfiles()
           return
         }
         if (!changingCredentials.current && sessionRef.current) replaceSession(null)
@@ -83,7 +90,7 @@ export function AccountAccess() {
       channel.current?.close()
       channel.current = null
     }
-  }, [refreshSession, replaceSession])
+  }, [refreshSession, replaceSession, reloadProfiles])
 
   useEffect(() => {
     if (!session) return
@@ -98,10 +105,11 @@ export function AccountAccess() {
     if (opened) title.current?.focus()
   }, [opened, view])
 
-  function open(view: View, trigger?: HTMLElement) {
+  function open(view: View, trigger?: HTMLElement, create = false) {
     opener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     useSimulator.getState().pause()
-    setStartSetup(false)
+    setStartCreate(create)
+    profiles.clearError()
     setView(view)
     setMessage('')
     setOpened(true)
@@ -129,8 +137,9 @@ export function AccountAccess() {
         body: JSON.stringify({ email: data.get('email'), password: data.get('password') }),
       })
       form.reset()
-      replaceSession(next, true)
+      replaceSession(next)
       channel.current?.postMessage('changed')
+      dialog.current?.close()
     } catch (error) {
       setMessage(error instanceof AccountError ? error.message : 'Could not reach the account service. Try again.')
     } finally {
@@ -165,6 +174,7 @@ export function AccountAccess() {
     dialog.current?.close()
   }
 
+  const dialogBusy = pending || profiles.busy
   return <>
     <header className="app-header">
       <div className="visitor-header">
@@ -178,8 +188,8 @@ export function AccountAccess() {
         </>}
       </div>
     </header>
-    {session ? <UserMode key={session.csrf_token} session={session} revision={profileRevision} settings={() => open('account')}
-          refreshSession={refreshSession} />
+    {session ? <UserMode key={session.csrf_token} session={session} profiles={profiles} settings={() => open('account')}
+          create={() => open('account', undefined, true)} accountOpen={opened} refreshSession={refreshSession} />
       : <main className="welcome workspace">
           <div>
             <h1>Navigation that adapts to you</h1>
@@ -195,30 +205,27 @@ export function AccountAccess() {
           <RouteExample />
         </main>}
     <dialog ref={dialog} className={view === 'account' ? 'account-dialog with-profile' : 'account-dialog'} aria-labelledby="account-title" aria-describedby="account-description"
-      onCancel={event => { if (pending) event.preventDefault() }}
+      onCancel={event => { if (dialogBusy) event.preventDefault() }}
       onClose={() => {
         dialog.current?.querySelector('form')?.reset()
         setOpened(false)
-        setStartSetup(false)
-        setView('login')
+        setStartCreate(false)
+        profiles.clearError()
+        setView(sessionRef.current ? 'account' : 'login')
         setMessage('')
         if (opener.current?.isConnected) opener.current.focus()
         else (accountButton.current ?? signInButton.current)?.focus()
       }}>
       <div className="account-dialog-heading">
         <h2 id="account-title" ref={title} tabIndex={-1}>{view === 'account' ? 'Your GroundControl account' : register ? 'Create your GroundControl account' : 'Sign in to GroundControl'}</h2>
-        <button className="account-close" type="button" aria-label="Close account dialog" disabled={pending}
+        <button className="account-close" type="button" aria-label="Close account dialog" disabled={dialogBusy}
           onClick={() => dialog.current?.close()}><X size={20} aria-hidden="true" /></button>
       </div>
       <p id="account-description">{view === 'account' && session
         ? <>Signed in as <strong>{session.email}</strong></>
         : 'You can use the simulator as a guest at any time.'}</p>
-      {view === 'account' && session ? opened && <AccountMobilityPanel key={session.csrf_token} session={session}
-        onSaved={() => {
-          setProfileRevision(value => value + 1)
-          channel.current?.postMessage('profile')
-        }}
-        startSetup={startSetup} pending={pending} setPending={setPending} refreshSession={refreshSession}
+      {view === 'account' && session ? opened && <AccountMobilityPanel key={session.csrf_token}
+        profiles={profiles} startCreate={startCreate} signingOut={pending}
         close={() => dialog.current?.close()} logout={() => void signOut()} /> : <>
         <form key={view} id="account-form" onSubmit={submit} aria-busy={pending}>
           <label htmlFor="account-email">Email address</label>
