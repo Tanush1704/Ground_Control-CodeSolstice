@@ -477,10 +477,13 @@ export const useSimulator = create<Simulator>((set, get) => {
       reset()
     },
     revisePersonal: mobility => {
-      set({ mobility, profile: mobility.preset })
-      if (get().recoveryRest || get().recoveryBusy) {
-        holdRecovery('Your profile changed. Confirm a landmark to check recovery again.')
-      } else if (!get().recoveryHold && get().status !== 'arrived') {
+      const { motion, status, recoveryBusy, recoveryRest, recoveryHold } = get()
+      set({ mobility, profile: mobility.preset, status: status === 'running' ? 'paused' : status })
+      if (recoveryBusy || recoveryRest || recoveryHold || segmentPosition(motion) || (motion.restElapsed ?? 0) > 0) {
+        holdRecovery('Your profile changed. When safe, confirm a landmark to check your remaining route.')
+      } else if (status === 'arrived') {
+        reset()
+      } else {
         replan('Your mobility profile changed.', [])
       }
     },
