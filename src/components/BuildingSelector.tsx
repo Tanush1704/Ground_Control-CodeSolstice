@@ -1,6 +1,6 @@
 import { ChevronDown, Map, Upload } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { activeBuilding, buildingId, buildingUrl, exportBuilding, getBuilding, getBuildings, importBuilding, switchBuilding, type BuildingSummary } from '../simulation/building'
+import { activeBuilding, buildingId, exportBuilding, getBuildings, importBuilding, switchBuilding, type BuildingSummary } from '../simulation/building'
 
 const BuildingEditor = lazy(() => import('./BuildingEditor'))
 
@@ -31,31 +31,12 @@ export function BuildingSelector({ compare }: { compare: () => void }) {
       setError(issue instanceof SyntaxError ? 'This file is not valid JSON.' : issue instanceof Error ? issue.message : 'Import failed.')
     } finally { setBusy(false) }
   }
-  async function startWalkthrough() {
-    setBusy(true)
-    setError('')
-    try {
-      const { document } = await getBuilding('academic')
-      if (!document) throw new Error('The academic example is unavailable.')
-      const draft = { ...document, name: 'Northbridge walkthrough',
-        connections: document.connections.map(edge => edge.id === 'teaching_lift'
-          ? { ...edge, measurement: 'estimated' } : edge) }
-      const { id } = await importBuilding(draft)
-      const url = buildingUrl(id)
-      url.searchParams.set('walkthrough', 'floor-plan')
-      url.searchParams.set('editor', '1')
-      window.location.assign(url)
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'The walkthrough could not start.')
-      setBusy(false)
-    }
-  }
-  const academic = catalog.some(item => item.id === 'academic')
+  const options = catalog.some(entry => entry.id === buildingId())
+    ? catalog : [{ id: buildingId(), name: activeBuilding?.layout.name ?? 'Grandview Mall', editable: false }, ...catalog]
   return <><section className="panel building-selector" aria-label="Building catalog">
     <label className="building-picker"><Map size={16} aria-hidden="true" /> <span>Building</span>
       <select aria-label="Building" value={buildingId()} onChange={event => switchBuilding(event.target.value)}>
-        {(catalog.length ? catalog : [{ id: buildingId(), name: activeBuilding?.layout.name ?? 'Grandview Mall' }])
-          .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
     </label>
     <details className="building-tools" open={guided || undefined}>
@@ -72,19 +53,14 @@ export function BuildingSelector({ compare }: { compare: () => void }) {
         </div>
         <p>Import a building dataset, or open the editor to add a floor-plan reference.</p>
         {document && <p className="building-provenance">{document.provenance}</p>}
-        {(academic || guided) && <details className="building-demo mobility-disclosure" open={guided || undefined}>
+        {guided && <details className="building-demo mobility-disclosure" open={guided || undefined}>
           <summary>From floor plan to accessible journey <ChevronDown size={15} aria-hidden="true" /></summary>
-          {guided ? <>
-            <p>The fictional survey lists a 1.10 m Teaching lift doorway. Select that connection, change its measurement status to Measured, and save.</p>
-            <p>Compare how the manual and powered wheelchair profiles use different lifts.</p>
-            <div className="checkpoint-actions">
-              {!editing && <button className="resilience-button" onClick={() => setEditing(true)}>Open walkthrough editor</button>}
-              <button className="resilience-button" onClick={compare}>Compare walkthrough routes</button>
-            </div>
-          </> : <>
-            <p>Import a synthetic academic model, record a lift measurement and compare routes.</p>
-            <button className="resilience-button" disabled={busy} onClick={() => void startWalkthrough()}>Import academic walkthrough</button>
-          </>}
+          <p>The fictional survey lists a 1.10 m Teaching lift doorway. Select that connection, change its measurement status to Measured, and save.</p>
+          <p>Compare how the manual and powered wheelchair profiles use different lifts.</p>
+          <div className="checkpoint-actions">
+            {!editing && <button className="resilience-button" onClick={() => setEditing(true)}>Open walkthrough editor</button>}
+            <button className="resilience-button" onClick={compare}>Compare walkthrough routes</button>
+          </div>
         </details>}
       </div>
     </details>
