@@ -85,6 +85,10 @@ export class BuildingRevisionError extends Error {
   constructor() { super('The building has changed. Reload the building to continue.') }
 }
 
+export class SharedReportWriteDisabled extends Error {
+  constructor() { super('Saving shared reports is disabled in this public demo.') }
+}
+
 async function post<T>(resource: string, data: object, signal?: AbortSignal, timeoutMs = 8_000): Promise<T> {
   const response = await fetch(apiOrigin + '/api/' + resource, {
     method: 'POST', credentials: 'omit',
@@ -93,6 +97,7 @@ async function post<T>(resource: string, data: object, signal?: AbortSignal, tim
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
   if (response.status === 409) throw new BuildingRevisionError()
+  if (resource === 'reports' && response.status === 403) throw new SharedReportWriteDisabled()
   if (!response.ok) throw new Error('Could not reach the simulation server. Try again in a moment.')
   return response.json()
 }
