@@ -146,3 +146,17 @@ The permanent final-stage requirement dated 18 December 2026 still applies.
 This branch tracks the V6.0.0 source checkpoint in individual file commits. No publication is part of this release. Retain earlier tags and the existing cloud services.
 
 For a future pilot, prioritise ownership verification, recovery, full account erasure and retention policy, trusted building and report permissions, accessibility field tests and persistent hosting. The profile removal control clears measurements and journey history. It does not delete the login account.
+
+## V6.1 · Final Showcase Edition
+
+### CP-01 · Guest Mode completed and verified
+
+- Use Guest Mode as the single public simulator and expose Sign in, Create account, and Continue as guest at entry.
+- Preserve the existing simulator and report isolation. Map legacy `mode=judge` and `mode=demo` to `mode=guest` while keeping the rest of the URL.
+
+### CP-02 · Starter profiles, pending separate approval
+
+- Make the active profile switcher prominent and directly accessible in navigation. Keep switching quick when no journey is active. Pause and verify a route before resuming an active journey under changed requirements.
+- Explain functional differences between the five starters concisely. The existing 16 m demonstration limit is illustrative. It does not represent a medical default.
+- If the final profile is deleted, show a deliberate empty state with a clear Create profile action. Do not regenerate deleted starters.
+- Preserve existing profiles and journey history through migration, maintain account isolation, and keep the current profile constraints and routing engine.
