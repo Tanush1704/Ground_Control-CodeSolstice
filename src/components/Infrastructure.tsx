@@ -49,12 +49,12 @@ export function InfrastructureControls() {
   const endurance = useSimulator(state => state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating)
   const active = features.filter(feature => (changes[feature.id] ?? feature.available) !== feature.available).length
   return (
-    <section className="panel infrastructure-controls" aria-label="Infrastructure controls">
+    <section id="infrastructure-controls" tabIndex={-1} className="panel infrastructure-controls" aria-label="Infrastructure controls">
       <div className="infrastructure-row">
-        <div className="infrastructure-title"><SlidersHorizontal size={17} /><h2>Infrastructure controls</h2></div>
+        <div className="infrastructure-title"><SlidersHorizontal size={17} /><h2>Simulated infrastructure</h2></div>
         <div className="quick-controls">{features.filter(feature => feature.type === 'elevator').map(feature => <Control key={feature.id} feature={feature} />)}</div>
         <button className="more-button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="additional-controls">
-          {expanded ? 'Fewer controls' : 'More controls'}{active > 0 && <span className="changed-count">{active}</span>}<ChevronDown size={15} />
+          {expanded ? 'Fewer controls' : 'All controls'}{active > 0 && <span className="changed-count">{active}</span>}<ChevronDown size={15} />
         </button>
       </div>
       {expanded && <div id="additional-controls">
