@@ -5,8 +5,9 @@ import { buildingHeaders, buildingId, getBuildings, switchBuilding, type Buildin
 import { landmarkLabel, landmarks } from '../simulation/checkpoints'
 import { destinations, duration, featureById, mall, nodes, type CameraMode } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
-import { AccountError, accountRequest, type AccountMobility, type Session } from './account-api'
-import { profileLabel } from './MobilityProfileEditor'
+import { AccountError, accountRequest, type Session } from './account-api'
+import type { AccountProfiles, SavedProfile } from './useAccountProfiles'
+import { ProfileChooser } from './ProfileChooser'
 import { CommunityReports } from './CommunityReports'
 import './user-mode.css'
 
@@ -16,7 +17,10 @@ const Viewport = lazy(() => import('./Viewport'))
 type Journey = {
   building_id: string; building_name: string; start: string; end: string; origin: string; destination: string
 }
-type Props = { session: Session; revision: number; settings: () => void; refreshSession: () => void }
+type Props = {
+  session: Session; profiles: AccountProfiles; settings: () => void; create: () => void
+  accountOpen: boolean; refreshSession: () => void
+}
 const starts = Object.values(nodes).filter(node => node.destination || node.kind === 'entrance' || landmarks[node.id])
 const place = (id: string) => nodes[id].label ? nodes[id].label + ' · ' + mall.floors.find(f => f.id === nodes[id].floor)?.label : landmarkLabel(id)
 
@@ -102,7 +106,8 @@ function RouteSummary() {
   </div>
 }
 
-function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Props, 'revision'> & { profile: AccountMobility }) {
+function PersonalJourney({ profile, profiles, settings, session, refreshSession }:
+  Omit<Props, 'create' | 'accountOpen'> & { profile: SavedProfile }) {
   const { start, end, status, loading, error, play, select, pause, canStart } = useSimulator(useShallow(state => ({
     start: state.start, end: state.end, status: state.status, loading: state.loading, error: state.error, play: state.play,
     select: state.select, pause: state.pause,
@@ -116,7 +121,10 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
   const [historyError, setHistoryError] = useState('')
   const [writing, setWriting] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
-  const previousProfile = useRef<AccountMobility | null>(null)
+  const [switchTo, setSwitchTo] = useState<SavedProfile | null>(null)
+  const confirmSwitch = useRef<HTMLButtonElement>(null)
+  const switcher = useRef<HTMLSelectElement>(null)
+  const previousProfile = useRef<SavedProfile | null>(null)
   const historyRequest = useRef<AbortController | null>(null)
   const scanButton = useRef<HTMLButtonElement>(null)
   const travelling = status === 'running' || status === 'paused'
@@ -127,13 +135,44 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
     useSimulator.getState().disposePersonal()
   }, [])
   useLayoutEffect(() => {
-    const { preset, hard, preferences, endurance } = profile
+    const { preset, hard, preferences, endurance } = profile.mobility
     const mobility = { preset, hard, preferences, endurance }
     const state = useSimulator.getState()
     if (!previousProfile.current) state.beginPersonal(mobility)
-    else if (JSON.stringify(previousProfile.current) !== JSON.stringify(profile)) state.revisePersonal(mobility)
+    else if (previousProfile.current.id !== profile.id ||
+             JSON.stringify(previousProfile.current.mobility) !== JSON.stringify(profile.mobility)) {
+      state.revisePersonal(mobility)
+    }
     previousProfile.current = profile
   }, [profile])
+
+  useLayoutEffect(() => {
+    if (switchTo) confirmSwitch.current?.focus()
+  }, [switchTo])
+
+  const profileBusy = profiles.busy || profiles.loading || Boolean(profiles.loadError)
+  async function chooseProfile(id: number) {
+    if (profileBusy || id === profile.id) return
+    const target = profiles.collection?.profiles.find(item => item.id === id)
+    if (!target) return
+    const simulator = useSimulator.getState()
+    const recovering = status === 'blocked' && (simulator.recoveryHold || simulator.motion.walked)
+    if (status === 'running' || status === 'paused' || recovering) {
+      pause()
+      setSwitchTo(target)
+      return
+    }
+    await profiles.change(`/${id}/active`, 'PUT')
+    requestAnimationFrame(() => switcher.current?.focus())
+  }
+
+  async function switchProfile() {
+    if (!switchTo) return
+    const id = switchTo.id
+    setSwitchTo(null)
+    await profiles.change(`/${id}/active`, 'PUT')
+    requestAnimationFrame(() => switcher.current?.focus())
+  }
 
   async function history(method: 'GET' | 'DELETE' | 'POST', trip?: { start: string; end: string }) {
     historyRequest.current?.abort()
@@ -183,8 +222,26 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
   return <main className="workspace visitor">
     <div className="intro">
       <div><span className="mode-label">User Mode</span><h1>Welcome, {session.email.split('@')[0]}</h1></div>
-      <button className="profile-settings" onClick={settings}><Settings2 size={17} />{profileLabel(profile)} · Profile settings</button>
+      <div className="active-profile-control">
+        <label>Active mobility profile
+          <select ref={switcher} value={profile.id} disabled={profileBusy || Boolean(switchTo)}
+            onChange={event => void chooseProfile(Number(event.target.value))}>
+            {profiles.collection?.profiles.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <button className="profile-settings" disabled={profileBusy || Boolean(switchTo)} onClick={settings}><Settings2 size={17} /> Manage profiles</button>
+      </div>
     </div>
+    {switchTo && <section className="panel profile-switch-confirm" aria-label="Confirm profile switch">
+      <p>Switch to <strong>{switchTo.name}</strong>? GroundControl will recheck the remaining route. Navigation stays paused until you resume.</p>
+      <div className="account-actions">
+        <button ref={confirmSwitch} className="account-secondary" disabled={profileBusy} onClick={() => void switchProfile()}>Switch profile</button>
+        <button className="account-secondary" onClick={() => {
+          setSwitchTo(null)
+          requestAnimationFrame(() => switcher.current?.focus())
+        }}>Cancel</button>
+      </div>
+    </section>}
     <div className="visitor-layout">
       <section aria-label="Plan a journey" className="panel trip-planner">
         <label>Building<select aria-label="Building" disabled={travelling} value={buildingId()} onChange={event => switchBuilding(event.target.value)}>
@@ -195,7 +252,7 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
         <PlaceSearch value={end} disabled={travelling} change={id => select({ end: id })} />
         {start === end ? <p role="status">Choose a different destination.</p> : <RouteSummary />}
         {status === 'arrived' ? <p role="status">Destination reached.</p> :
-          <button className="primary-button" disabled={!active && (loading || !!error || !canStart || start === end)}
+          <button className="primary-button" disabled={!active && (profileBusy || Boolean(switchTo) || loading || !!error || !canStart || start === end)}
             onClick={navigate}>{active ? <Pause size={17} /> : <Play size={17} />}
             {active ? 'Pause navigation' : status === 'paused' ? 'Resume navigation' : 'Start navigation'}</button>}
         {status !== 'ready' && <button className="resilience-button" onClick={() => {
@@ -242,38 +299,32 @@ function PersonalJourney({ profile, settings, session, refreshSession }: Omit<Pr
   </main>
 }
 
-export function UserMode({ session, settings, revision, refreshSession }: Props) {
-  const [profile, setProfile] = useState<AccountMobility | null>()
-  const [loadedRevision, setLoadedRevision] = useState(-1)
-  const [failed, setFailed] = useState(false)
-  const [retry, setRetry] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    setFailed(false)
-    void accountRequest<AccountMobility | null>('profile', {
-      signal: controller.signal, headers: { 'X-CSRF-Token': session.csrf_token },
-    }).then(value => {
-      if (!controller.signal.aborted) {
-        setProfile(value)
-        setLoadedRevision(revision)
-      }
-    }).catch(issue => {
-      if (controller.signal.aborted) return
-      if (issue instanceof AccountError && [401, 403].includes(issue.status)) refreshSession()
-      setFailed(true)
-    })
-    return () => controller.abort()
-  }, [session, revision, retry, refreshSession])
-  // Keep the paused motion state (including distance walked) across retryable read errors.
-  const waiting = revision !== loadedRevision
-  const feedback = failed ? <main className="workspace"><p role="alert">Could not check your profile.</p>
-    <button className="checkpoint-primary" onClick={() => setRetry(value => value + 1)}>Retry</button></main>
-    : waiting ? <main className="workspace" role="status">Loading your mobility profile…</main> : null
-  if (!profile && feedback) return feedback
-  if (!profile) return <main className="workspace welcome"><h1>Plan your first trip</h1>
-    <p>Set your mobility requirements once to check routes for you.</p>
-    <button className="checkpoint-primary" onClick={settings}>Set up mobility profile</button></main>
-  return <>{feedback}<div hidden={waiting || failed}>
-    <PersonalJourney session={session} profile={profile} settings={settings} refreshSession={refreshSession} />
-  </div></>
+export function UserMode({ session, profiles, settings, create, accountOpen, refreshSession }: Props) {
+  const { collection, busy, loading, loadError, actionError, reload, change } = profiles
+  const selected = collection?.profiles.find(profile => profile.id === collection.active_id)
+  const activeId = selected?.id ?? null
+  const hasCollection = Boolean(collection)
+  const firstView = useRef(true)
+
+  useLayoutEffect(() => {
+    if (!hasCollection || accountOpen || busy) return
+    if (activeId === null) {
+      document.querySelector<HTMLElement>('.profile-choice h1')?.focus()
+      firstView.current = true
+    } else if (firstView.current) {
+      document.querySelector<HTMLSelectElement>('.active-profile-control select')?.focus()
+      firstView.current = false
+    }
+  }, [activeId, hasCollection, accountOpen, busy])
+
+  return <>
+    {!accountOpen && (loadError || actionError) && <div className="workspace profile-action-error" role="alert">
+      {loadError || actionError} {loadError && <button className="account-secondary" onClick={reload}>Retry</button>}
+    </div>}
+    {!collection ? !loadError && <main className="workspace" role="status">Loading your mobility profiles…</main>
+      : selected ? <PersonalJourney session={session} profile={selected} profiles={profiles}
+          settings={settings} refreshSession={refreshSession} />
+      : <ProfileChooser profiles={collection.profiles} busy={busy || loading || Boolean(loadError)} create={create}
+          select={id => { void change(`/${id}/active`, 'PUT') }} />}
+  </>
 }
