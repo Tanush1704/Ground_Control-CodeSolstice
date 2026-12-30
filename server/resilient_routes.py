@@ -44,6 +44,8 @@ def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str
     reasons = planner.decisions_on(reference["nodes"], previous) if reference else []
     if endurance := planner.endurance_decision(reference, walked):
         reasons.append(endurance)
+    if plan is None:
+        reasons = planner.walking_diagnostics(start, end, previous, walked) + reasons
     reasons += planner.exclusions(start, previous, walked)
     result = {
         "conventional": reference, "accessible": plan, "resilience": assessment,
