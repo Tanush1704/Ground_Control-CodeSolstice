@@ -31,7 +31,7 @@ export type Assessment = {
 }
 
 export type Segment = { source: string; target: string; progress: number }
-export type Disruption = { features: string[]; original: Route; status: 'rerouted' | 'blocked'; additional: number | null }
+export type Disruption = { features: string[]; affectedLink?: [string, string]; original: Route; status: 'rerouted' | 'blocked'; additional: number | null }
 
 export const edgeFixtures = (leg: Leg) =>
   [...new Set([leg.elevator, leg.feature, leg.gate, leg.boarding].filter((id): id is string => Boolean(id)))]
