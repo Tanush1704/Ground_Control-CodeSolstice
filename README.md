@@ -45,6 +45,12 @@ Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Gue
 
 The same routing engine serves both modes. Guest Mode uses device-local demo edits and retains the existing demo report header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
 
+### Imported buildings, rests and live evidence
+
+Destination labels use the floor names supplied by the selected building. Imported seating must be marked measured before a planned rest can reset walking endurance. Profiles that require space beside a seat also need a measured clearance that fits. Operational reports cannot supply missing dimensions. Grandview retains its original model and demonstrations.
+
+Live evidence is rechecked at the next known expiry, alongside periodic report refresh. If a remaining dependency loses verification, simulation playback pauses while GroundControl checks the route from the current position and remaining walking budget. Unrelated changes need no reroute. If only a fallback changes, GroundControl can reassess backups without replacing the route. Expired evidence is shown as stale while awaiting the server, and an uncertain route can be previewed without activating guidance. Guest evidence walkthroughs retain their own simulated clock.
+
 ### Navigation and accessibility
 
 In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Guest Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
@@ -57,7 +63,9 @@ Use a single HTTPS application origin, proxy account requests without changing H
 
 Keep `GROUNDCONTROL_ACCOUNT_DB`, `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_REPORT_DB` on separate private paths outside served directories on persistent disk. Include the judge subdirectory and per-building files in backup plans. SQLite is for one host with modest write concurrency. Multiple replicas need a shared transactional store such as PostgreSQL, versioned migrations, unique report constraints, coordinated throttling, a tested data transfer and restore drills.
 
-This is a local demonstration. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. The public catalog and public report APIs also need write authorization, abuse prevention, moderation and retention rules before real-world use. The Judge header selects simulation data and is not an authorization credential. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
+For a public showcase, set `GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY=1` on the API. Building imports, saved edits and report submissions return HTTP 403 in all modes. The building catalog, report reading, routing, local scanner and session-local disruption demos remain available. To demonstrate shared report submission or save an imported floor plan, use an isolated local instance with the flag unset. Use fresh showcase databases and publish only synthetic or approved building documents and reports. This flag protects shared writes. It leaves account registration, shared reads, moderation and request-rate controls to the existing application and hosting configuration.
+
+This is a local demonstration. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. Enabling public shared writes requires ownership-based authorization, abuse prevention, moderation and retention rules. The Guest Mode report header selects a simulation namespace and grants no permissions. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
 
 ## Local V6 release and roadmap
 
