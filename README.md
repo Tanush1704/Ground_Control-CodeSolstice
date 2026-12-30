@@ -2,9 +2,9 @@
 
 **Navigation that adapts to you**
 
-GroundControl plans indoor journeys around the visitor’s equipment, turning space, rest needs and current infrastructure evidence. User Mode applies a saved profile. Public Judge Mode lets guests compare routes, simulate failures and explore building models. Both modes share one navigation engine.
+GroundControl plans indoor journeys around the visitor’s equipment, turning space, rest needs and current infrastructure evidence. User Mode applies a saved profile. Guest Mode lets guests compare routes, simulate failures and explore building models. Both modes share one navigation engine.
 
-Start with [local setup](#run-locally) in the V6 worktree. This release is local. The two included buildings, visitor movement, checkpoint positions and evaluation scenarios are synthetic. Imported measurements come from the document author. A feasible simulated route does not certify an accessible building.
+Start with [local setup](#run-locally). This repository contains the public V6.1 source export. The two included buildings, visitor movement, checkpoint positions and evaluation scenarios are synthetic. Imported measurements come from the document author. A feasible simulated route does not certify an accessible building.
 
 ## V6 · Accounts and mobility profiles
 
@@ -37,15 +37,15 @@ Sign in and save a profile. Choose a building and search for places by name or f
 
 The private account database records the eight most recent distinct origin and destination pairs with building identifiers and labels when navigation starts. Clear the list from **Recent journeys**. The history omits timestamps, camera data and location trails.
 
-## V6 · Judge Mode
+## V6.1 · Guest Mode
 
-Open **Judge Mode** or **Continue as guest** (`?mode=judge`, legacy `?mode=demo`). No sign-in is required. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **From floor plan to accessible journey** for the editor.
+Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Guest Mode needs no account or profile setup. Earlier `?mode=judge` and `?mode=demo` links still open the same simulator. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **From floor plan to accessible journey** for the editor.
 
-The same routing engine serves both modes. Judge Mode uses device-local demo edits and sends the judge header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
+The same routing engine serves both modes. Guest Mode uses device-local demo edits and retains the existing demo report header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
 
 ### Navigation and accessibility
 
-In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Judge Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
+In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Guest Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
 
 ## V6 · Privacy and production requirements
 
@@ -59,11 +59,11 @@ This is a local demonstration. Verification of email ownership, password recover
 
 ## Local V6 release and roadmap
 
-This file-by-file branch is based on the verified V6.0.0 source snapshot. For verification, use Node 22 and Python 3.11 with the virtual environment activated. Run `npm test` for Python and Node regressions, then `npm run build` for TypeScript and Vite. No standalone lint task is configured.
+For verification, use Node 22 and Python 3.11 with the virtual environment activated. Run `npm test` for Python and Node regressions, then `npm run build` for TypeScript and Vite. No standalone lint task is configured.
 
 At release, 126 Python and 29 Node tests passed. Chrome checks used synthetic accounts and isolated simulation databases. The 17-case evidence benchmark found 17 initially verified trips, 11 successful recoveries, six stranded journeys, zero mobility violations and zero unnecessary replans for evidence-aware routing. Initial feasibility does not guarantee recovery. Reproduce the scenarios in **Can you trust this route? → View evidence benchmark**.
 
-Before any public pilot, implement the account lifecycle and moderation requirements above. Validate with screen reader users and physical mobile devices, then independently survey any real building, establish report provenance and review safe assistance procedures. See [V6 progress](V6_PROGRESS.md) for local phase checkpoints.
+Before any public pilot, implement the account lifecycle and moderation requirements above. Validate with screen reader users and physical mobile devices, then independently survey any real building, establish report provenance and review safe assistance procedures. See the [implementation plan](IMPLEMENTATION_PLAN.md#v61--final-showcase-edition) for V6.1 checkpoints.
 
 ## V5 building integration
 
@@ -179,7 +179,7 @@ Open [GroundControl V3](http://127.0.0.1:5174/). Choose **First person** in the 
 
 1. Load the demo to set **Main entrance → Cinema**, then select **Compare profiles**. The default manual wheelchair fits the west elevator. The default powered wheelchair needs the wider east elevator landing and door.
 2. Expand **Customize profile**. Change equipment length to **1.42 m** or required turning space to **1.70 m** to test a switch from the west elevator to the east. Set maximum ramp slope to **5%** to test washroom reachability.
-3. Select **Show route**, **Play route**, or **Show heatmap** on either result to inspect it in the mall. Expand **Excluded infrastructure** to review the engine's decisions. Add the **Lounge ramp** to compare its impact for both profiles. Open **Infrastructure Analysis** for the selected profile's detailed detours, link dependencies, and changes in reachability.
+3. Select **Show route**, **Play route**, or **Show heatmap** on either result to inspect it in the mall. Expand **Excluded infrastructure** to review the engine's decisions. Add the **Lounge ramp** to compare its impact for both profiles. Open **Infrastructure analysis** for the selected profile's detailed detours, link dependencies, and changes in reachability.
 
 The six presets cover manual wheelchair, powered wheelchair, mobility scooter, older adult, crutches, and pedestrian. Set dimensions in metres and slope in percent. Physical requirements determine which paths are eligible. Preferences add a ranking cost to verified paths. The browser stores edited presets on the current device. It sends only the active functional settings and scenario to the local calculation API, which does not persist them. **Load demo** uses the original manual wheelchair settings for the walkthrough and preserves saved edits.
 
@@ -250,12 +250,12 @@ Run the tests from a terminal with the virtual environment activated. To serve t
 
 ## Experience the Difference
 
-Open Judge Mode and select **Experience the Difference**. Use the action button to advance each of the ten steps. Use the left arrow to revisit a step or the close button to leave the walkthrough. The walking previews stop at a waypoint so the presenter can trigger the next outage at their own pace.
+Open Guest Mode and select **Experience the Difference**. Use the action button to advance each of the ten steps. Use the left arrow to revisit a step or the close button to leave the walkthrough. The walking previews stop at a waypoint so the presenter can trigger the next outage at their own pace.
 
 1. Introduce the wheelchair visitor, select **Cinema**, and compare the stair route with the **West elevator** route.
 2. Enter first person, disable the **West elevator**, and follow the recalculated path toward the **East elevator**.
 3. Show the **Heatmap** and disable the **East elevator**. The planner shows **No accessible route available** and the visitor stops at a safe waypoint.
-4. Restore both elevators and install the **Lounge ramp**. Open **Infrastructure Analysis** to see reachability rise from **10 of 11** to **11 of 11** destinations for the default wheelchair scenario. The quiet lounge becomes newly accessible.
+4. Restore both elevators and install the **Lounge ramp**. Open **Infrastructure analysis** to see reachability rise from **10 of 11** to **11 of 11** destinations for the default wheelchair scenario. The quiet lounge becomes newly accessible.
 
 **Load demo** opens the same starting scenario for free exploration. **Camera view** switches between Overview, Third person, and First person. Visitor views automatically follow the graph and show the next turn, destination and current floor, elevator instructions, and closure warnings. The first-person eye height is 1.12 m for the wheelchair profile, 1.53 m for the older adult, and 1.64 m for the pedestrian.
 
@@ -263,7 +263,7 @@ Open Judge Mode and select **Experience the Difference**. Use the action button 
 
 1. Select **Load demo**. The wheelchair visitor starts at the main entrance with the cinema on the first floor as the destination. The dashed lavender route takes the stairs and the Chartreuse route takes the west elevator.
 2. Select **Start simulation**. Click **West elevator** in Infrastructure controls to disable it while the visitor is moving. The model marks the outage in Detour Coral and the route switches to the east elevator from the visitor’s next safe waypoint. Pause or reduce playback speed to inspect the change.
-3. Open **Infrastructure Analysis**. The west elevator row reports how many destinations need a detour and the average increase in travel distance. Disable the east elevator as well to see the first-floor destinations become unreachable from the main entrance for a wheelchair user.
+3. Open **Infrastructure analysis**. The west elevator row reports how many destinations need a detour and the average increase in travel distance. Disable the east elevator as well to see the first-floor destinations become unreachable from the main entrance for a wheelchair user.
 4. Restore an elevator and compare the live metrics to baseline. Select **Lounge ramp** under **Test an improvement** to add the proposed ramp and make the quiet lounge reachable. Use **More controls** to test corridor closures, the existing washroom ramp, and an atrium obstacle. In Analysis, select **Reset infrastructure** to restore the original configuration and repeat an experiment.
 
 In Overview, drag to rotate, right-drag to pan, and scroll to zoom. The viewport also has floor, overhead, zoom, and camera reset controls.
