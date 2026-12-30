@@ -41,6 +41,15 @@ class BuildingTests(TestCase):
         self.assertEqual(building().id, "mall")
         self.assertIn("entrance", building().nodes)
 
+    def test_default_catalog_and_idempotent_imports(self):
+        self.assertEqual([item["id"] for item in catalog()], ["mall"])
+        doc = BuildingDocument.model_validate(example())
+        first = import_building(doc)
+        self.assertEqual(import_building(doc), first)
+        other = import_building(BuildingDocument.model_validate(example(name="Another annex")))
+        self.assertNotEqual(first["id"], other["id"])
+        self.assertEqual(len(catalog()), 3)
+
     def test_invalid_references_and_floors_are_rejected(self):
         for update in ({"floors": [{"id": 1, "label": "Level"}]},
                        {"connections": [example()["connections"][0] | {"target": "missing"}]},
