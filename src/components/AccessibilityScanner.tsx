@@ -1,3 +1,4 @@
+import { SharedReportWriteDisabled } from '../simulation/api'
 import { Camera, ScanLine, Upload, Volume2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
@@ -230,8 +231,8 @@ export default function AccessibilityScanner({ demo, close, personal = false }: 
         ? 'Community report saved. Navigation will check for relevant changes.'
         : 'Community report saved. Enable community reports to use it in navigation.')
       clearReview()
-    } catch {
-      if (alive.current) setMessage('Could not save the community report. Try again.')
+    } catch (issue) {
+      if (alive.current) setMessage(issue instanceof SharedReportWriteDisabled ? issue.message : 'Could not save the community report. Try again.')
     } finally {
       if (alive.current) setReporting(false)
     }
