@@ -173,3 +173,12 @@ Verification passed 129 Python tests, 33 Node tests and the production build. Ch
 - Use read-only shared data in a public showcase by setting `GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY=1` on public instances. The setting blocks persistent building imports, editing and report submission in every mode while retaining shared reads and session-local demos. Real-world permissions, retention, moderation, trusted provenance and public abuse controls remain future work.
 
 Chrome verified the local production preview using synthetic fixtures, synthetic accounts and isolated databases. Desktop and mobile checks covered custom floor labels. The 23 m rest scenario distinguished measured from unknown seating, and real report expiry paused the West elevator journey and selected an East elevator alternative. Cross-account profile deletion was rejected.
+
+### CP-04 · Final UI/UX polish
+
+- Give User Mode a compact journey planner, keyboard-searchable places, a prominent profile switcher, and separate distance, duration and rest information. Keep measured profile constraints, exclusions and backups under a single disclosure.
+- Place landmark confirmation and recovery with the map. Identify the destination, current floor and next instruction in text. Label the original route, affected segments and replacement after a disruption while preserving journey state and existing routing checks.
+- Group Guest Mode tools by task. Keep benchmarks directly accessible, move optional building tools and guided demos into disclosures, and distinguish simulated conditions from shared observations.
+- Separate floor-plan reference scale from measured navigation attributes. Distinguish local scanner results, human confirmation and the scope of the saved observation.
+
+Chrome verification used synthetic accounts and isolated databases at desktop and mobile widths. Pointer-based plan calibration and physical-device and screen-reader validation remain limitations.
