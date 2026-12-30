@@ -99,8 +99,8 @@
 .place-search li + li { border-top: 1px solid var(--line); }
 .trip-summary { padding-top: 11px; border-top: 1px solid var(--line); }
 .trip-summary h3 { font-size: 16px; font-weight: 740; }
-.trip-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-.trip-metrics > div { padding: 8px 10px; border-radius: 8px; background: var(--paper); }
+.trip-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.trip-metrics > div { padding: 8px 7px; border-radius: 8px; background: var(--paper); }
 .trip-metrics dt, .route-evidence-note { color: var(--quiet); font-size: 12px; }
 .trip-metrics dd { color: var(--ink-deep); font-size: clamp(17px, 2vw, 23px); line-height: 1.35; font-weight: 720; font-variant-numeric: tabular-nums; }
 .trip-metrics dd span { font-size: .75em; }
@@ -132,3 +132,5 @@
   .place-search, .trip-planner { gap: 8px; }
   .trip-planner { padding: 13px; }
 }
+
+.trip-hold { padding: 10px 12px; border-radius: 8px; background: var(--violet-wash); }
