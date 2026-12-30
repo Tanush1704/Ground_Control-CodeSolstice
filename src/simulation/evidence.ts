@@ -18,7 +18,7 @@ export type Observation = {
 }
 
 export type EvidenceInput = { as_of: string; monitored: string[]; observations: Observation[] }
-export type FeatureEvidence = { state: EvidenceState; observations: Observation[] }
+export type FeatureEvidence = { state: EvidenceState; observations: Observation[]; recheck_at?: string | null }
 export type EvidenceSnapshot = { as_of: string; features: Record<string, FeatureEvidence> }
 export type RouteEvidence = { status: 'verified' | 'uncertain' | 'simulation'; features: Record<string, EvidenceState>; freshness_cost: number }
 
@@ -34,6 +34,29 @@ export function addEvidence(input: EvidenceInput, observation: Observation): Evi
     monitored: [...new Set([...input.monitored, observation.feature_id])],
     observations: [...input.observations, observation],
   }
+}
+
+export function nextEvidenceExpiry(...snapshots: (EvidenceSnapshot | null)[]) {
+  let next = Infinity
+  for (const snapshot of snapshots) {
+    for (const record of Object.values(snapshot?.features ?? {})) {
+      if (record.recheck_at) next = Math.min(next, Date.parse(record.recheck_at))
+    }
+  }
+  return next
+}
+
+export function expireEvidence(snapshot: EvidenceSnapshot | null, now: number): EvidenceSnapshot | null {
+  if (!snapshot) return null
+  const expired = Object.entries(snapshot.features).filter(([, record]) =>
+    record.recheck_at && Date.parse(record.recheck_at) <= now)
+  if (!expired.length) return snapshot
+  const features = { ...snapshot.features }
+  for (const [id, record] of expired) {
+    // Only the server can resolve overlapping observations or restore availability.
+    features[id] = { ...record, state: 'stale', recheck_at: null }
+  }
+  return { ...snapshot, features }
 }
 
 export function evidenceChanges(before: EvidenceSnapshot | null, after: EvidenceSnapshot | null) {
