@@ -97,10 +97,29 @@ class EnduranceRoutingTest(unittest.TestCase):
     def test_elevator_travel_neither_counts_as_walking_nor_resets_it(self):
         start, end, previous = "west_ground_cabin", "west_upper", "west_ground"
         base = PRESETS["wheelchair"]
-        profile = base.model_copy(update={"endurance": base.endurance.model_copy(update={"max_distance": 2})})
+        profile = base.model_copy(update={"endurance": base.endurance.model_copy(update={"max_distance": 2.3})})
         route = route_pair(start, end, profile, {}, previous, 1)["accessible"]
         self.assertEqual(route["legs"][0]["walking_distance"], 0)
         self.assertIsNone(route_pair(start, end, profile, {}, previous, 1.5)["accessible"])
+
+    def test_cinema_diagnostics_and_measured_west_elevator_travel(self):
+        base = PRESETS["wheelchair"]
+        for limit in (16, 25, 35):
+            with self.subTest(limit=limit):
+                profile = base.model_copy(update={"endurance": base.endurance.model_copy(update={"max_distance": limit})})
+                pair = route_pair("entrance", "cinema", profile, {})
+                if limit < 35:
+                    self.assertIsNone(pair["accessible"])
+                    self.assertIn("34.48 m", pair["exclusions"][0]["detail"])
+                    west = next(item for item in pair["exclusions"] if item["name"] == "West concourse bench")
+                    self.assertIn("31.348 m", west["detail"])
+                    self.assertIn("without another rest", west["detail"])
+                else:
+                    route = pair["accessible"]
+                    self.assertAlmostEqual(route["distance"], 39.08)
+                    self.assertAlmostEqual(sum(leg["walking_distance"] for leg in route["legs"]), 34.48)
+                    self.assertEqual(route["rests"], [])
+                    self.assertEqual(next(leg["distance"] for leg in route["legs"] if leg["elevator"]), MALL["floorHeight"])
 
     def test_legacy_and_v32_profile_requests_keep_unlimited_walks(self):
         v32 = PRESETS["wheelchair"].model_dump(exclude={"endurance"})
