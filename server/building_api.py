@@ -6,10 +6,10 @@ from functools import lru_cache
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from .settings import building_database_path
+from .settings import building_database_path, shared_writes_disabled
 from .buildings import BuildingDocument, compile_building, layout_warnings
 from .mall_graph import DATA, MALL_BUILDING, using_building
 
@@ -69,7 +69,12 @@ def get_building(id_: str):
             "warnings": layout_warnings(graph), "document": doc, "revision": revision}
 
 
-@router.post("", status_code=201)
+def require_shared_writes():
+    if shared_writes_disabled():
+        raise HTTPException(403, "Shared building and report changes are disabled in this public demo.")
+
+
+@router.post("", status_code=201, dependencies=[Depends(require_shared_writes)])
 def import_building(document: BuildingDocument):
     id_ = "b-" + uuid4().hex
     graph = compile_building(id_, document)
@@ -83,7 +88,7 @@ class BuildingEdit(BaseModel):
     document: BuildingDocument
 
 
-@router.put("/{id_}")
+@router.put("/{id_}", dependencies=[Depends(require_shared_writes)])
 def update_building(id_: str, edit: BuildingEdit):
     if id_ == "mall" or id_ in BUILTINS:
         raise HTTPException(409, "Save a copy to edit this demonstration building")
