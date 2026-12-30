@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Group, InstancedMesh, MathUtils, Object3D, Shape as ThreeShape } from 'three'
 import { palette } from '../palette'
 import { FloorFinish, MallSigns, Sign } from './MallFinishes'
-import { liftDoorOffset, makeFloor, type Shape } from '../simulation/geometry'
+import { liftDoorOffset, makeFloor, verticalFlights, type Shape } from '../simulation/geometry'
 import { defaultFeatures, isMall, floorY, lifts, mall, nodes, ramps, showsFloor, type SceneFloor, type Position } from '../simulation/mall'
 import { motionFloor, motionPosition } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
@@ -56,35 +56,33 @@ function Block({ at, size, color }: { at: Position; size: Position; color: strin
 
 function VerticalLinks({ floor }: { floor: SceneFloor }) {
   const y = floorY(1, floor)
-  const count = 20
   return (
     <group>
-      {Array.from({ length: count }, (_, i) => {
-        const top = (i + 1) * y / count
-        const z = 2 - 3 * (i + .5) / count
-        return <Block key={i} at={[0, top - .14, z]} size={[1.46, .28, .173]} color={i % 2 ? '#aebcae' : '#c2cdc0'} />
-      })}
-      {Array.from({ length: count }, (_, i) => {
-        const top = (i + 1) * y / count
-        const z = 1.7 - 2.7 * (i + .5) / count
-        return <Block key={i} at={[6.1, top - .14, z]} size={[1.45, .28, .156]} color={i % 2 ? '#8b9c91' : '#9caaa1'} />
-      })}
-      {[{ x: 0, run: 3, start: 2 }, { x: 6.1, run: 2.7, start: 1.7 }].map(({ x, run, start }) =>
-        <group key={x}>
-          {[-.77, .77].map(side => <group key={side}>
-            <mesh position={[x + side, y / 2 + .86, start - run / 2]} rotation-x={Math.atan2(y, run)} castShadow>
+      {verticalFlights.map(({ bottom, top, count, width }) => {
+        const run = bottom.z - top.z
+        return <group key={bottom.id}>
+          {Array.from({ length: count }, (_, i) => {
+            const rise = (i + 1) * y / count
+            const z = bottom.z - run * (i + .5) / count
+            return <Block key={i} at={[bottom.x, rise - .14, z]} size={[width, .28, run / count + .023]}
+              color={i % 2 ? '#aebcae' : '#c2cdc0'} />
+          })}
+          {[-1, 1].map(side => <group key={side}>
+            <mesh position={[bottom.x + side * (width / 2 + .04), y / 2 + .86, bottom.z - run / 2]}
+              rotation-x={Math.atan2(y, run)} castShadow>
               <boxGeometry args={[.065, .075, Math.hypot(y, run)]} />
               <meshStandardMaterial color={palette.ink} roughness={.47} />
             </mesh>
             {[.06, .33, .66, .94].map(fraction => <Block key={fraction}
-              at={[x + side, fraction * y + .43, start - fraction * run]} size={[.055, .85, .055]} color="#71857a" />)}
+              at={[bottom.x + side * (width / 2 + .04), fraction * y + .43, bottom.z - fraction * run]}
+              size={[.055, .85, .055]} color="#71857a" />)}
           </group>)}
-          <mesh position={[x, .023, start + .21]} receiveShadow>
-            <boxGeometry args={[1.41, .022, .18]} />
+          <mesh position={[bottom.x, .023, bottom.z + .21]} receiveShadow>
+            <boxGeometry args={[width - .045, .022, .18]} />
             <meshStandardMaterial color={palette.coral} />
           </mesh>
-        </group>,
-      )}
+        </group>
+      })}
       {lifts.flatMap(([key, lift]) => [-1, 1].map(side =>
         <Block key={key + side} at={[lift.x + side * (lift.cabinWidth / 2 + .04), y / 2, lift.front - lift.cabinDepth]}
           size={[.07, y, .07]} color="#9bb9a8" />,
@@ -262,7 +260,7 @@ function LiftDoors({ fixture, lift, level, floor }: { fixture: Lift; lift: strin
     const leg = motion.legs[motion.index]
     const arriving = motionFloor(motion) === level
     const clearing = Boolean(leg?.exitOnly && leg.edge.elevator === lift)
-    const { displacement, immediate } = liftDoorOffset(px - x, pz, arriving, available, clearing)
+    const { displacement, immediate } = liftDoorOffset(px - x, pz - front, arriving, available, clearing)
     const goal = displacement > .5 ? open : closed
     const [left, right] = group.current!.children
     const offset = immediate ? goal : MathUtils.damp(right.position.x, goal, 13, Math.min(delta, .06))
