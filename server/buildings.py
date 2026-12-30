@@ -158,7 +158,7 @@ def rest_id(node: Node) -> str:
 def compile_building(id_: str, document: BuildingDocument) -> BuildingGraph:
     nodes = {node.id: node for node in document.nodes}
     rest_areas = [{"node": node.id, "feature": rest_id(node), "offset": [0, 0], "rotation": 0,
-                   "back": node.seat_back and node.measurement == "measured", "armrests": node.seat_arms and node.measurement == "measured",
+                   "measurement": node.measurement, "back": node.seat_back and node.measurement == "measured", "armrests": node.seat_arms and node.measurement == "measured",
                    "aidSpace": node.aid_space if node.measurement == "measured" else None}
                   for node in document.nodes if node.kind == "rest"]
     features = [{"id": area["feature"], "label": nodes[area["node"]].label, "type": "rest", "available": True} for area in rest_areas]
