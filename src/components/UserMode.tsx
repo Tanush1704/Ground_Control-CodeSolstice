@@ -7,6 +7,7 @@ import { hasCommunitySource } from '../simulation/community'
 import { floorName } from '../simulation/guidance'
 import { landmarkLabel, landmarks } from '../simulation/checkpoints'
 import { destinations, duration, featureById, mall, nodes, type CameraMode } from '../simulation/mall'
+import { legWalking } from '../simulation/motion'
 import { useSimulator } from '../simulation/store'
 import { AccountError, accountRequest, type Session } from './account-api'
 import type { AccountProfiles, SavedProfile } from './useAccountProfiles'
@@ -87,7 +88,7 @@ function PlaceSearch({ origin, value, change, disabled }: {
 function WalkingCapacity() {
   const { limit, remaining } = useSimulator(useShallow(state => {
     const limit = state.mobility.endurance.max_distance
-    return { limit, remaining: limit === null ? 0 : Math.max(0, Math.floor((limit - (state.motion.walked ?? 0)) * 10)) / 10 }
+    return { limit, remaining: limit === null ? 0 : Math.max(0, Math.floor((limit - (state.motion.walked ?? 0)) * 10 + 1e-8)) / 10 }
   }))
   if (limit === null) return null
   return <div className="walking-capacity">
@@ -98,28 +99,39 @@ function WalkingCapacity() {
 }
 
 function RouteSummary() {
-  const { routes, notice, error, retry, loading, approachDistance, approachSeconds, communityError, index, offset, restIndex, restDetour, hard, community } =
+  const { routes, notice, error, retry, loading, approachDistance, approachSeconds, communityError, index, offset, restIndex, restDetour, hard, community, recoveryHold } =
     useSimulator(useShallow(state => ({
-      routes: state.routes, notice: state.notice ?? state.recoveryMessage, error: state.error, retry: state.retry, loading: state.loading,
+      routes: state.routes, notice: state.notice, error: state.error, retry: state.retry, loading: state.loading,
       approachDistance: state.approachDistance, approachSeconds: state.approachSeconds, communityError: state.communityError,
       index: state.motion.index, offset: state.assessmentOffset, restIndex: state.motion.restIndex ?? 0, restDetour: Boolean(state.recoveryRest),
-      hard: state.mobility.hard,
+      hard: state.mobility.hard, recoveryHold: state.recoveryHold,
       community: Object.keys(state.routes?.accessible?.evidence?.features ?? {})
         .some(id => hasCommunitySource(state.activeEvidenceSnapshot, id)),
     })))
   const route = routes?.accessible
+  const walking = (route?.legs.reduce((sum, leg) => sum + (leg.walking_distance ?? 0), 0) ?? 0)
+    + (routes?.recovery_prefix ? legWalking(routes.recovery_prefix) : 0)
+  const walkingFindings = routes?.exclusions?.filter(item => item.code === 'walking_endurance' ||
+    ['rest_unreachable', 'rest_stretch', 'rest_unsuitable'].includes(item.code)) ?? []
+  const otherFindings = routes?.exclusions?.filter(item => !walkingFindings.includes(item)) ?? []
   const backups = routes?.resilience?.failures.filter(item => item.last_use + offset >= index)
   const rests = route?.rests?.slice(restIndex) ?? []
   return <div className="trip-summary">
     {communityError && <p role="alert">Reports could not refresh. Conditions may have changed.</p>}
     {error ? <p role="alert">{notice && <>{notice} </>}{error} <button className="resilience-button" onClick={retry}>Retry</button></p>
+      : recoveryHold ? <div className="trip-hold">
+        <strong>Confirm your location to continue</strong>
+        <p>Navigation is paused. Use the landmark controls by the map to check the remaining route.</p>
+      </div>
       : loading ? <p className="trip-status" role="status">Checking your route…</p>
       : route ? <>
         <h3>{restDetour ? 'Route to a rest stop' : 'Recommended route'}</h3>
         <dl className="trip-metrics">
-          <div><dt>Planned distance</dt><dd>{(route.distance + approachDistance).toFixed(1)} <span>m</span></dd></div>
+          <div><dt>Total travel</dt><dd>{(route.distance + approachDistance).toFixed(1)} <span>m</span></dd></div>
+          <div><dt>Walking</dt><dd>{walking.toFixed(1)} <span>m</span></dd></div>
           <div><dt>Estimated time</dt><dd>{route.duration_seconds === undefined ? '—' : duration(route.duration_seconds + approachSeconds)}</dd></div>
         </dl>
+        {walking < route.distance + approachDistance - .1 && <p className="route-evidence-note">Elevator travel is included in total travel, outside the walking allowance.</p>}
         <p className="route-confidence"><ShieldCheck size={16} aria-hidden="true" /> <span>Fits this profile in the model</span></p>
         <p className="route-evidence-note">{community ? 'Includes community observations.' : route.evidence?.status === 'verified'
           ? 'Uses current evidence for monitored features.' : 'Based on building model data.'}</p>
@@ -131,6 +143,7 @@ function RouteSummary() {
         <strong>No verified route found</strong>
         <p>{notice || routes?.explanation || 'Pause somewhere safe. Confirm your landmark or ask someone nearby for assistance.'}</p>
         {routes?.uncertain_alternative && <p>An alternative depends on uncertain conditions. Guidance is paused.</p>}
+        {walkingFindings[0]?.name === 'Walking without a rest' && <p>{walkingFindings[0].detail}</p>}
       </div>}
     <WalkingCapacity />
     <details className="trip-details">
@@ -142,8 +155,11 @@ function RouteSummary() {
         <div><dt>Maximum step height</dt><dd>{(hard.step * 100).toLocaleString(undefined, { maximumFractionDigits: 3 })} cm</dd></div>
         <div><dt>Stairs</dt><dd>{hard.stairs ? 'Allowed' : 'Excluded'}</dd></div>
       </dl>
-      {!!routes?.exclusions?.length && <><h4>Why other paths were excluded</h4>
-        <ul>{routes.exclusions.map((item, i) => <li key={i}><b>{item.name}</b> {item.detail}</li>)}</ul></>}
+      {!!walkingFindings.length && <><h4>Walking and rest options</h4>
+        <ul>{walkingFindings.map((item, i) => <li key={i}><b>{item.name}</b> {item.detail}</li>)}</ul></>}
+      {!!otherFindings.length && <details><summary>Other infrastructure findings</summary>
+        <ul>{otherFindings.map((item, i) => <li key={i}><b>{item.name}</b> {item.detail}</li>)}</ul>
+      </details>}
       {!!backups?.length && <><h4>Backups along your route</h4>
         {backups.map(item => {
           const check = item.checks.find(check => check.index + offset >= index)
@@ -167,6 +183,7 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
   const [scanner, setScanner] = useState(false)
   const [catalog, setCatalog] = useState<BuildingSummary[]>([])
   const [catalogError, setCatalogError] = useState(false)
+  const buildings = catalog.some(site => site.id === buildingId()) ? catalog : [{ id: buildingId(), name: mall.name }, ...catalog]
   const [recent, setRecent] = useState<Journey[]>([])
   const [historyError, setHistoryError] = useState('')
   const [writing, setWriting] = useState(false)
@@ -290,7 +307,7 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
       <section id="journey-planner" tabIndex={-1} aria-label="Plan a journey" className="panel trip-planner">
         <div className="trip-plan-heading"><h2>Your trip</h2><a href="#journey-location"><Compass size={16} aria-hidden="true" /> View map</a></div>
         <label className="trip-building"><span><Building2 size={15} aria-hidden="true" /> Building</span><select aria-label="Building" disabled={travelling} value={buildingId()} onChange={event => switchBuilding(event.target.value)}>
-          {(catalog.length ? catalog : [{ id: buildingId(), name: mall.name }]).map(site => <option value={site.id} key={site.id}>{site.name}</option>)}
+          {buildings.map(site => <option value={site.id} key={site.id}>{site.name}</option>)}
         </select></label>
         {catalogError && <p role="alert">Other buildings could not be loaded. Reload to try again.</p>}
         <PlaceSearch origin value={start} disabled={travelling} change={id => select({ start: id })} />
@@ -355,7 +372,7 @@ export function UserMode({ session, profiles, settings, create, accountOpen, ref
   useLayoutEffect(() => {
     if (!hasCollection || accountOpen || busy) return
     if (activeId === null) {
-      document.querySelector<HTMLElement>('.profile-choice h1')?.focus()
+      document.querySelector<HTMLElement>('.profile-choice h1')?.focus({ preventScroll: true })
       firstView.current = true
     } else if (firstView.current) {
       document.querySelector<HTMLSelectElement>('.active-profile-control select')?.focus()
