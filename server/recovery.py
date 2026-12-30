@@ -1,4 +1,4 @@
-"""Request-local recovery from a visitor-confirmed mall checkpoint."""
+"""Request-local recovery from a visitor-confirmed building checkpoint."""
 
 from typing import Literal
 
@@ -24,7 +24,7 @@ class Reports(BaseModel):
 
     def restrictions(self, start: str, previous: str | None) -> Restrictions:
         if any(not building().graph.has_edge(a, b) for a, b in self.links):
-            raise HTTPException(422, "A reported block must name a mall connection")
+            raise HTTPException(422, "A reported block must name a connection in the selected building")
         if any(not building().graph.has_edge(a, b) or not building().graph.has_edge(b, c) for a, b, c in self.turns):
             raise HTTPException(422, "A reported turn must name connected approach and departure segments")
         return Restrictions(frozenset(frozenset(link) for link in self.links), frozenset(self.turns),
