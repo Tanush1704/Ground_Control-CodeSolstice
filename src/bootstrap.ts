@@ -17,7 +17,7 @@ async function bootstrap() {
     root.replaceChildren()
     root.setAttribute('role', 'alert')
     const message = document.createElement('p')
-    message.textContent = 'The selected building could not be opened. Check the local API or return to the demonstration mall.'
+    message.textContent = 'The selected building could not be opened. Check the API connection or open Grandview Mall.'
     const link = document.createElement('a')
     link.href = guestMode ? guestModePath : './'
     link.textContent = 'Open Grandview Mall'
