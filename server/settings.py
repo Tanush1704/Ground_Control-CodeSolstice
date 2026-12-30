@@ -25,6 +25,10 @@ def allowed_origins(value: str | None = None) -> list[str]:
 
 
 
+def shared_writes_disabled() -> bool:
+    return os.environ.get("GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY", "").strip() not in {"", "0"}
+
+
 def report_database_path() -> Path:
     override = os.environ.get("GROUNDCONTROL_REPORT_DB")
     if override:
