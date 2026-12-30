@@ -1,0 +1,56 @@
+.workspace.profile-choice { max-width: 1120px; padding-block: clamp(18px, 4vh, 42px); }
+.profile-choice-heading { max-width: 610px; margin-bottom: 24px; }
+.profile-choice h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.08; }
+.profile-choice-heading p { color: var(--quiet); margin-top: 10px; }
+.profile-choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.profile-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  width: 100%; height: 100%; padding: 18px; text-align: left; background: var(--white);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+}
+.profile-card:hover { border-color: var(--ink); background: var(--paper); }
+.profile-card:disabled { opacity: .7; }
+.profile-card strong { font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; }
+.profile-card-icon {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  background: var(--lavender); color: var(--violet-ink); border-radius: 9px;
+}
+.profile-card-description { color: var(--quiet); font-size: 14px; margin-bottom: 4px; }
+.profile-card-action {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: auto;
+  background: var(--lime); color: var(--ink-deep); border-radius: 7px; padding: 5px 9px; font-weight: 650; font-size: 13px;
+}
+.create-profile { margin-top: 16px; }
+.active-profile-control { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.active-profile-control label { display: grid; gap: 3px; flex: 1; min-width: min(210px, 100%); font-size: 13px; font-weight: 700; }
+.active-profile-control select {
+  width: 100%; max-width: 280px; min-height: 44px; padding: 7px 10px;
+  color: var(--ink-deep); background: var(--lime-wash); border: 1px solid var(--ink); border-radius: 9px; font-size: 15px;
+}
+.profile-switch-confirm { margin-bottom: 12px; padding: 12px 14px; }
+.profile-switch-confirm .account-actions { margin-top: 8px; }
+.profile-switch-confirm button { min-height: 44px; padding-inline: 12px; }
+.profile-action-error { margin-block: 10px; color: var(--warning-ink); }
+.profile-account-section { margin-top: 16px; }
+.manage-profile-header, .profile-management-name, .profile-management-actions {
+  display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+}
+.manage-profile-header button, .profile-management-actions button { display: inline-flex; gap: 5px; align-items: center; }
+.profile-management-list li { display: grid; gap: 5px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.profile-management-name { justify-content: flex-start; overflow-wrap: anywhere; }
+.profile-management-name span { background: var(--lime); color: var(--ink-deep); padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+.profile-management-actions { justify-content: flex-start; }
+.account-dialog .profile-management-actions button { padding-inline: 8px; font-size: 13px; }
+.profile-delete { color: var(--warning-ink); background: var(--warning-wash); border: 1px solid var(--warning-ink); border-radius: 8px; }
+@media (max-width: 720px) {
+  .profile-choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .profile-card { padding: 12px; gap: 6px; }
+  .profile-card strong { font-size: 15px; }
+  .profile-card-description { font-size: 13px; }
+}
+@media (max-width: 420px) {
+  .active-profile-control { width: 100%; }
+  .active-profile-control select { max-width: none; }
+  .workspace.profile-choice { padding-block: 18px; }
+  .profile-choice-heading { margin-bottom: 16px; }
+}
