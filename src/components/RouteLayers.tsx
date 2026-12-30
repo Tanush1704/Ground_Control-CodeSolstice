@@ -100,8 +100,9 @@ function LiftTags({ floor }: { floor: SceneFloor }) {
 }
 
 function RestTags({ floor }: { floor: SceneFloor }) {
-  const { changes, itinerary, exclusions, showSeats } = useSimulator(useShallow(state => ({
-    changes: state.changes, itinerary: state.routes?.accessible?.rests, exclusions: state.routes?.exclusions,
+  const { changes, itinerary, restIndex, exclusions, evidence, showSeats } = useSimulator(useShallow(state => ({
+    changes: state.changes, itinerary: state.routes?.accessible?.rests, restIndex: state.motion.restIndex ?? 0,
+    exclusions: state.routes?.exclusions, evidence: state.activeEvidenceSnapshot,
     showSeats: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating,
   })))
   if (!showSeats) return null
@@ -110,17 +111,22 @@ function RestTags({ floor }: { floor: SceneFloor }) {
     if (!showsFloor(floor, nodes[site.node].floor)) return null
     const feature = featureById[site.feature]
     const available = changes[site.feature] ?? feature.available
-    const stop = itinerary?.some(rest => rest.feature === site.feature)
+    const stop = itinerary?.some((rest, index) => index >= restIndex && rest.feature === site.feature)
     const [x, y, z] = positionOf(site.node, floor, .11)
-    const unsuitable = available && exclusions?.some(item => item.code === 'rest_unsuitable' && item.name === feature.label)
-    const blocked = unsuitable || !available && feature.available
-    const label = feature.label + (unsuitable ? ' unsuitable' : available ? '' : feature.available ? ' unavailable' : ' proposed')
-    const color = stop ? palette.lime : blocked ? palette.coral : available ? palette.lavender : palette.unknown
+    const report = evidence?.features[site.feature]?.state
+    const unknown = 'measurement' in site && site.measurement !== 'measured'
+      || report === 'unknown' || report === 'stale' || report === 'conflicting'
+    const unsuitable = available && exclusions?.some(item => item.code === 'rest_unsuitable' && item.feature_id === site.feature)
+    const proposed = !available && !feature.available
+    const blocked = !available && !proposed || report === 'unavailable' || unsuitable && !unknown
+    const label = feature.label + (proposed ? ' · Proposed' : unknown ? ' · Uncertain seating' : blocked ? ' · Rest unavailable'
+      : stop ? ' · Planned rest' : ' · Known seating')
+    const color = proposed || unknown ? palette.unknown : blocked ? palette.coral : stop ? palette.lime : palette.lavender
     return <group key={site.feature}>
       <Dot position={[x, y, z]} color={color} />
       <MapLabel position={[x, y + .79, z]} layer={24}>
         <span className={'map-tag seat-tag' + (stop ? ' planned' : '') + (blocked ? ' offline' : '')}>
-          <Armchair size={14} />{stop ? 'Rest · ' : ''}{label}
+          <Armchair size={14} />{label}
         </span>
       </MapLabel>
     </group>
