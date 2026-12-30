@@ -22,7 +22,7 @@ def routed(profile: Mobility, start: str, end: str, changes: dict, previous: str
     engine = ResiliencePlanner(profile, changes, evidence, restrictions)
     if segment is not None:
         if not building().graph.has_edge(segment.source, segment.target):
-            raise HTTPException(status_code=422, detail="The current segment must be a mall connection")
+            raise HTTPException(status_code=422, detail="The current segment must be a connection in the selected building")
         positions = list(recovery_prefixes(Segment(**segment.model_dump()), profile, changes, walked, evidence))
         if not positions:
             return {"conventional": None, "accessible": None, "recovery_prefix": None,
@@ -63,7 +63,7 @@ def locked_fallbacks(profile: Mobility, nodes: list[str], changes: dict, previou
                      rests: dict[int, str], strategy: Strategy, evidence: EvidenceSnapshot | None = None,
                      restrictions: Restrictions = Restrictions()):
     if any(not building().graph.has_edge(a, b) for a, b in zip(nodes, nodes[1:])) or (previous and not building().graph.has_edge(previous, nodes[0])):
-        raise HTTPException(status_code=422, detail="The remaining itinerary must follow the mall graph")
+        raise HTTPException(status_code=422, detail="The remaining itinerary must follow the selected building’s graph")
     stops = itinerary_stops(profile, nodes, rests)
     engine = ResiliencePlanner(profile, changes, evidence, restrictions)
     planner = engine.planner()
