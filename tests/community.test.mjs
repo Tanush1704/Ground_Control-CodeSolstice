@@ -129,3 +129,60 @@ test('personal evidence uses current time without changing the fixed Judge clock
   assert.ok(Date.parse(actual.evidence.as_of) >= before && Date.parse(actual.evidence.as_of) <= Date.now())
   assert.equal(evidenceParameters({ personal: false, evidence: input, useSavedReports: false }).evidence.as_of, as_of)
 })
+
+test('live expiry preserves a journey and removes expired route and fallback claims even when refresh fails', async t => {
+  const initial = useSimulator.getInitialState()
+  const mobility = { ...initial.mobility, endurance: { ...initial.mobility.endurance, max_distance: 16 } }
+  const snapshot = evidence({ west_lift: 'verified', east_lift: 'verified', garden_bench: 'unavailable' })
+  const now = Date.now()
+  snapshot.features.west_lift.recheck_at = new Date(now + 10_000).toISOString()
+  snapshot.features.east_lift.recheck_at = new Date(now).toISOString()
+  snapshot.features.garden_bench.recheck_at = new Date(now).toISOString()
+  const route = { nodes: [leg.from, leg.to], legs: [leg], distance: 1,
+    evidence: { status: 'verified', features: { west_lift: 'verified' }, freshness_cost: 0 } }
+  useSimulator.setState({ ...initial, activeEvidenceSnapshot: snapshot, communitySnapshot: snapshot,
+    useSavedReports: true, motion, mobility, confirmed: motion.node, confirmationCurrent: true,
+    routes: { accessible: route, resilience: assessment }, loading: false, status: 'running' }, true)
+  t.after(() => useSimulator.getState().disposePersonal())
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push([url, options?.body ? JSON.parse(options.body) : null])
+    throw new Error('Offline')
+  })
+  await useSimulator.getState().refreshCommunity()
+  let state = useSimulator.getState()
+  assert.equal(state.activeEvidenceSnapshot.features.east_lift.state, 'stale')
+  assert.equal(state.activeEvidenceSnapshot.features.garden_bench.state, 'stale')
+  assert.equal(state.routes.resilience, null)
+  assert.equal(state.motion, motion)
+  assert.equal(state.status, 'running')
+  assert.equal(state.communityError, true)
+  assert.equal(requests.filter(([url]) => url.endsWith('/routes')).length, 0)
+  t.mock.method(Date, 'now', () => now + 10_000)
+  state.expireLiveEvidence()
+  state = useSimulator.getState()
+  assert.equal(state.activeEvidenceSnapshot.features.west_lift.state, 'stale')
+  assert.equal(state.status, 'paused')
+  assert.equal(state.motion, motion)
+  assert.equal(state.confirmed, motion.node)
+  assert.equal(state.confirmationCurrent, true)
+  assert.equal(state.routes, null)
+  assert.match(state.notice, /evidence expired/i)
+  const request = requests.find(([url]) => url.endsWith('/routes'))[1]
+  assert.equal(request.walked, 9.1)
+  assert.equal(request.segment.progress, .2)
+})
+
+test('an elapsed wall clock does not advance the Guest Mode demonstration clock', () => {
+  const initial = useSimulator.getInitialState()
+  const snapshot = evidence({ west_lift: 'verified' })
+  snapshot.features.west_lift.recheck_at = '2026-12-18T12:01:00Z'
+  useSimulator.setState({ ...initial, evidence: { as_of, monitored: ['west_lift'], observations: [] },
+    evidenceSnapshot: snapshot, activeEvidenceSnapshot: snapshot }, true)
+  try {
+    useSimulator.getState().expireLiveEvidence()
+    assert.equal(useSimulator.getState().activeEvidenceSnapshot, snapshot)
+  } finally {
+    useSimulator.getState().disposePersonal()
+  }
+})
