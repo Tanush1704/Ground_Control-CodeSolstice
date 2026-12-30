@@ -5,6 +5,7 @@ import { RouteExample } from './RouteExample'
 import { Brand } from './Brand'
 import { UserMode } from './UserMode'
 import { useSimulator } from '../simulation/store'
+import { guestModePath } from '../simulation/guestMode'
 import { AccountMobilityPanel } from './AccountMobilityPanel'
 import './account-access.css'
 
@@ -18,6 +19,8 @@ export function AccountAccess() {
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
+  const signInButton = useRef<HTMLButtonElement>(null)
+  const accountButton = useRef<HTMLButtonElement>(null)
   const [opened, setOpened] = useState(false)
   const [startSetup, setStartSetup] = useState(false)
   const sessionRef = useRef<Session | null>(null)
@@ -95,11 +98,11 @@ export function AccountAccess() {
     if (opened) title.current?.focus()
   }, [opened, view])
 
-  function open() {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  function open(view: View, trigger?: HTMLElement) {
+    opener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     useSimulator.getState().pause()
     setStartSetup(false)
-    setView(session ? 'account' : 'login')
+    setView(view)
     setMessage('')
     setOpened(true)
     dialog.current?.showModal()
@@ -166,22 +169,27 @@ export function AccountAccess() {
     <header className="app-header">
       <div className="visitor-header">
         <Brand />
-        <a className="mode-link" href="?mode=judge">Judge Mode</a>
-        <button aria-label={session ? 'Account' : 'Sign in'} className="demo-button account-entry" onClick={open}>
-          <UserRound size={16} aria-hidden="true" /><span>{session ? 'Account' : 'Sign in'}</span>
-        </button>
+        {session && <>
+          <a className="mode-link" href={guestModePath}>Guest Mode</a>
+          <button ref={accountButton} aria-label="Account" className="demo-button account-entry"
+            onClick={event => open('account', event.currentTarget)}>
+            <UserRound size={16} aria-hidden="true" /><span>Account</span>
+          </button>
+        </>}
       </div>
     </header>
-    {restoring ? <main role="status" className="workspace">Opening GroundControl…</main>
-      : session ? <UserMode key={session.csrf_token} session={session} revision={profileRevision} settings={open}
+    {session ? <UserMode key={session.csrf_token} session={session} revision={profileRevision} settings={() => open('account')}
           refreshSession={refreshSession} />
       : <main className="welcome workspace">
           <div>
             <h1>Navigation that adapts to you</h1>
             <p>Find indoor routes that fit your mobility needs, from doorway clearance to rest stops.</p>
             <div className="account-actions">
-              <button className="primary-button" onClick={open}>Sign in or register</button>
-              <a className="demo-button" href="?mode=judge">Continue as guest</a>
+              <button ref={signInButton} className="primary-button" disabled={restoring}
+                onClick={event => open('login', event.currentTarget)}>Sign in</button>
+              <button className="demo-button" disabled={restoring}
+                onClick={event => open('register', event.currentTarget)}>Create account</button>
+              <a className="demo-button" href={guestModePath}>Continue as guest</a>
             </div>
           </div>
           <RouteExample />
@@ -195,7 +203,7 @@ export function AccountAccess() {
         setView('login')
         setMessage('')
         if (opener.current?.isConnected) opener.current.focus()
-        else document.querySelector<HTMLButtonElement>('.account-entry')?.focus()
+        else (accountButton.current ?? signInButton.current)?.focus()
       }}>
       <div className="account-dialog-heading">
         <h2 id="account-title" ref={title} tabIndex={-1}>{view === 'account' ? 'Your GroundControl account' : register ? 'Create your GroundControl account' : 'Sign in to GroundControl'}</h2>
@@ -226,7 +234,7 @@ export function AccountAccess() {
           <button form="account-form" type="submit" className="primary-button" disabled={pending}>
             {pending ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
           </button>
-          <button className="account-secondary" disabled={pending} onClick={() => location.assign('?mode=judge')}>Continue as guest</button>
+          <button className="account-secondary" disabled={pending} onClick={() => location.assign(guestModePath)}>Continue as guest</button>
         </div>
         <button className="account-switch" disabled={pending} onClick={() => changeView(register ? 'login' : 'register')}>
           {register ? 'Already have an account? Sign in' : 'New to GroundControl? Create an account'}
