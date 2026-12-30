@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -8,8 +8,9 @@ from fastapi import Response
 
 from server.accessibility import PRESETS
 from server.building_api import builtin, import_building, record
-from server.buildings import BuildingDocument
-from server.evidence import Observation, SimulationEvidence
+from server.buildings import BuildingDocument, compile_building
+from server.endurance import suitability
+from server.evidence import EvidenceSnapshot, Observation, SimulationEvidence
 from server.main import CompareRequest, RecoveryRequest, RouteRequest, Scenario, compare, evaluate, evaluate_heatmap, recovery, routes
 from server.mall_graph import using_building
 from server.report_api import list_reports, saved_report_evidence, submit_report
@@ -56,6 +57,40 @@ class AcademicIntegrationTests(TestCase):
             self.assertEqual(evaluate_heatmap(Scenario(start="entrance", profile=profile, changes=blocked))["nodes"]["lab"],
                              "unreachable")
             self.assertIn("lab", evaluate(Scenario(start="entrance", profile=profile, changes=blocked))["current"]["inaccessible"])
+
+    def test_imported_rest_provenance_and_expiry_preserve_endurance(self):
+        profile = PRESETS["powered"]
+        profile = profile.model_copy(update={"endurance": profile.endurance.model_copy(update={"max_distance": 23})})
+        trip = self.trip | {"profile": profile}
+        report = Observation(feature_id="rest_atrium_seat", available=True, observed_at=NOW,
+                             valid_for_seconds=60, source="Seating operations")
+        for provenance, elapsed, expected, reason in (
+            ("unknown", 0, False, "unknown seating measurements"),
+            ("estimated", 0, False, "estimated seating measurements"),
+            ("measured", 0, True, None),
+            ("measured", 60, False, "stale operational evidence"),
+        ):
+            with self.subTest(provenance=provenance, elapsed=elapsed):
+                payload = self.doc.model_dump()
+                seat = next(node for node in payload["nodes"] if node["id"] == "atrium_seat")
+                seat["measurement"] = provenance
+                document = BuildingDocument.model_validate(payload)
+                simulation = SimulationEvidence(as_of=NOW + timedelta(seconds=elapsed),
+                                                monitored={report.feature_id}, observations=[report])
+                graph = compile_building("rest-test", document)
+                with using_building(graph):
+                    result = routes(RouteRequest(**trip, evidence=simulation))
+                    self.assertEqual(bool(result["accessible"]), expected)
+                    if not expected:
+                        diagnostics = [item["detail"] for item in result["exclusions"]]
+                        self.assertTrue(any(reason in detail for detail in diagnostics), diagnostics)
+                    aid_profile = profile.model_copy(update={
+                        "endurance": profile.endurance.model_copy(update={"rest_requirement": "aid_space"})})
+                    if expected:
+                        site = graph.rests["atrium_seat"]
+                        verified = EvidenceSnapshot.resolve(simulation)
+                        self.assertIn("no verified measurement", suitability(site | {"aidSpace": None}, aid_profile, {}, verified))
+                        self.assertIn("does not provide", suitability(site | {"aidSpace": 0.2}, aid_profile, {}, verified))
 
     def test_scanner_and_embedded_observations_restrict_routes(self):
         scanner = Observation(feature_id="teaching_lift", available=False, observed_at=NOW, source="Visitor",
