@@ -5,6 +5,7 @@ import {
 import { useShallow } from 'zustand/react/shallow'
 import { EvidenceBadge } from './EvidencePanel'
 import { MobilitySettings } from './MobilitySettings'
+import { floorName } from '../simulation/guidance'
 import { duration, featureById, isMall, nodes } from '../simulation/mall'
 import { currentRest } from '../simulation/motion'
 import { strategies, type Strategy } from '../simulation/resilience'
@@ -42,7 +43,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
             <span className="stop-icon start-icon"><MapPin size={16} /></span>
             <span className="stop-copy"><span>Start point</span>
               <select value={start} aria-label="Starting point" onChange={event => select({ start: event.target.value })}>
-                {stops.map(node => <option key={node.id} value={node.id}>{node.label} · {node.floor ? 'L1' : 'G'}</option>)}
+                {stops.map(node => <option key={node.id} value={node.id}>{node.label} · {floorName(node.floor)}</option>)}
               </select>
             </span>
             <ChevronDown className="select-chevron" size={15} />
@@ -51,7 +52,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
             <span className="stop-icon end-icon"><Flag size={15} /></span>
             <span className="stop-copy"><span>Destination</span>
               <select value={end} aria-label="Destination" onChange={event => select({ end: event.target.value })}>
-                {stops.map(node => <option key={node.id} value={node.id}>{node.label} · {node.floor ? 'L1' : 'G'}</option>)}
+                {stops.map(node => <option key={node.id} value={node.id}>{node.label} · {floorName(node.floor)}</option>)}
               </select>
             </span>
             <ChevronDown className="select-chevron" size={15} />
@@ -113,7 +114,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         </ol>}
         <div className={'route-note' + (error || (routeBlocked) ? ' danger' : '')} aria-live="polite">
           {error || (routeBlocked) ? <CircleAlert size={15} /> : <ArrowDownRight size={15} />}
-          <span>{error || (loading ? 'Calculating routes…' : notice || routes?.explanation || 'Choose an origin and destination.')}</span>
+          <span>{(error && [notice, error].filter(Boolean).join(' ')) || (loading ? 'Calculating routes…' : notice || routes?.explanation || 'Choose an origin and destination.')}</span>
           {error && <button onClick={retry}>Retry <ArrowRight size={12} /></button>}
         </div>
         {!!findings?.length && <details className="mobility-disclosure route-findings">
