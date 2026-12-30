@@ -41,7 +41,7 @@ The private account database records the eight most recent distinct origin and d
 
 ## V6.1 · Guest Mode
 
-Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Guest Mode needs no account or profile setup. Earlier `?mode=judge` and `?mode=demo` links still open the same simulator. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **From floor plan to accessible journey** for the editor.
+Select **Continue as guest** (`?mode=guest`) to open the simulator directly. Guest Mode needs no account or profile setup. Earlier `?mode=judge` and `?mode=demo` links still open the same simulator. Compare the two wheelchair profiles from Main entrance to Cinema. Select **Try walking endurance** for seating, **What if something goes wrong?** for recovery, **Experience the Difference** for lift failures, and **Can you trust this route?** for uncertain evidence. Use **A report changes the next trip** with two tabs for shared observations. Open **Building tools → From floor plan to accessible journey** for the editor walkthrough. Use **Benchmarks** to switch between disruptions, evidence and checkpoint scenarios.
 
 The same routing engine serves both modes. Guest Mode uses device-local demo edits and retains the existing demo report header for a separate persistent report directory beside the visitor report database. Simulation toggles stay in the current page. Building imports and edits are shared. Only upload non-sensitive floor plans. All walkthroughs and benchmark outcomes are simulations.
 
@@ -53,7 +53,11 @@ Live evidence is rechecked at the next known expiry, alongside periodic report r
 
 ### Navigation and accessibility
 
-In User Mode, type part of a place name, use arrow keys to highlight an option, then press Enter. Escape closes the suggestions or the account dialog. Starting navigation focuses the simulated map. In Guest Mode on small screens, jump straight to the map, planner or demos. The interface respects reduced motion for transitions. Movement in a running simulation can be paused.
+In User Mode, search for a place or floor, use the arrow keys to highlight a result, then press Enter. Escape closes the suggestions or dialog. Starting navigation focuses landmark confirmation and recovery above the map. The recommended route shows distance, estimated time, applicable rest stops and remaining continuous walking capacity. Open **Requirements, exclusions and backups** for profile dimensions, rejected paths and recovery options.
+
+When a route changes, the overview shows the original path, affected segment and replacement as separately labelled paths. GroundControl keeps the current walking progress and rechecks the route against the active profile. Use **View map** or **Trip controls** to move between the map and planner on a small screen. In Guest Mode, jump to the map, planner or guided demos. Reduced motion limits visual transitions, and visitors control simulation playback.
+
+The building editor separates floor selection, reference scale and navigation measurements. Use the landmark selector and coordinate fields for keyboard editing. Scale calibration currently uses two points selected on the plan. The scanner separates recognition from confirmation and explains whether the report applies to the current journey or is saved for community use.
 
 ## V6 · Privacy and production requirements
 
@@ -274,7 +278,7 @@ Open Guest Mode and select **Experience the Difference**. Use the action button 
 1. Select **Load demo**. The wheelchair visitor starts at the main entrance with the cinema on the first floor as the destination. The dashed lavender route takes the stairs and the Chartreuse route takes the west elevator.
 2. Select **Start simulation**. Click **West elevator** in Infrastructure controls to disable it while the visitor is moving. The model marks the outage in Detour Coral and the route switches to the east elevator from the visitor’s next safe waypoint. Pause or reduce playback speed to inspect the change.
 3. Open **Infrastructure analysis**. The west elevator row reports how many destinations need a detour and the average increase in travel distance. Disable the east elevator as well to see the first-floor destinations become unreachable from the main entrance for a wheelchair user.
-4. Restore an elevator and compare the live metrics to baseline. Select **Lounge ramp** under **Test an improvement** to add the proposed ramp and make the quiet lounge reachable. Use **More controls** to test corridor closures, the existing washroom ramp, and an atrium obstacle. In Analysis, select **Reset infrastructure** to restore the original configuration and repeat an experiment.
+4. Restore an elevator and compare the live metrics to baseline. Select **Lounge ramp** under **Test an improvement** to add the proposed ramp and make the quiet lounge reachable. Use **All controls** to test corridor closures, the existing washroom ramp, and an atrium obstacle. In Analysis, select **Reset infrastructure** to restore the original configuration and repeat an experiment.
 
 In Overview, drag to rotate, right-drag to pan, and scroll to zoom. The viewport also has floor, overhead, zoom, and camera reset controls.
 
