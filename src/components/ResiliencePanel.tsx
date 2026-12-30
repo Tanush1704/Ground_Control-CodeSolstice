@@ -1,5 +1,6 @@
 import { ArrowRight, GitBranch, Route, ShieldCheck, TriangleAlert, X } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
+import { landmarkName } from '../simulation/checkpoints'
 import { featureById, isMall } from '../simulation/mall'
 import { strategies, type FailureCheck } from '../simulation/resilience'
 import { hasCommunitySource } from '../simulation/community'
@@ -36,9 +37,10 @@ export function ResiliencePanel({ showBenchmark }: { showBenchmark: () => void }
       {isMall && <button className="resilience-button" onClick={showBenchmark}>View benchmark <ArrowRight size={14} /></button>}
     </div>
     {disruption && <div className={'incident-summary ' + disruption.status} aria-live="polite">
-      <div><TriangleAlert size={16} /><strong>{disruption.features.map(id => featureById[id].label).join(', ')}</strong></div>
+      <div><TriangleAlert size={16} /><strong>{disruption.affectedLink?.map(landmarkName).join(' → ') || disruption.features.map(id => featureById[id].label).join(', ')}</strong></div>
       <span>{disruption.status === 'blocked' ? 'No verified recovery from the visitor’s position.'
-        : `Replanned from the visitor’s position · ${delta(disruption.additional ?? 0)} versus the original remaining route`}</span>
+        : 'Replanned from the visitor’s position' + (disruption.additional === null
+          ? '.' : ` · ${delta(disruption.additional)} versus the original remaining route`)}</span>
     </div>}
     {loading && <p className="mobility-hint">Checking failures at route waypoints…</p>}
     {!loading && !report && <p className="mobility-hint">{error || (routes?.accessible ? 'Fallback assessment unavailable for this itinerary.' : 'A verified route is needed to assess fallbacks.')}</p>}
