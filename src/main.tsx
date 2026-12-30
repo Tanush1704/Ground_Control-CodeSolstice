@@ -1,7 +1,7 @@
 import { useLiveEvidence } from './simulation/useLiveEvidence'
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
+import { BarChart3, Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
 import { Brand } from './components/Brand'
 import { AccountAccess } from './components/AccountAccess'
 import { AnalysisSummary, Dependencies, InfrastructureControls, useAnalysis } from './components/Infrastructure'
@@ -28,6 +28,7 @@ const Viewport = lazy(() => import('./components/Viewport'))
 
 function GuestMode() {
   const scannerOpener = useRef<HTMLElement | null>(null)
+  const simulatorTab = useRef<HTMLButtonElement>(null)
   const [scanner, setScanner] = useState<'scanner' | 'demo' | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
   const [mode, setMode] = useState<'navigation' | 'analysis' | 'benchmark'>('navigation')
@@ -232,8 +233,9 @@ function GuestMode() {
         <div className="header-inner">
           <Brand onHome={event => { event.preventDefault(); setMode('navigation') }} />
           <nav className="mode-nav" aria-label="Application mode">
-            <button aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Navigation Simulator</span></button>
-            <button aria-current={mode === 'analysis' ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure Analysis</span></button>
+            <button ref={simulatorTab} aria-current={navigation ? 'page' : undefined} onClick={() => setMode('navigation')}><Route size={16} /><span>Route simulator</span></button>
+            <button aria-current={mode === 'analysis' ? 'page' : undefined} onClick={() => setMode('analysis')}><ChartNoAxesCombined size={17} /><span>Infrastructure analysis</span></button>
+            {isMall && <button aria-current={mode === 'benchmark' ? 'page' : undefined} onClick={() => showBenchmark()}><BarChart3 size={16} /><span>Benchmarks</span></button>}
           </nav>
           <div className="header-actions">
             <button className="demo-button" aria-label="Load demo" title="Load demo" onClick={() => { setGuide(null); loadPreset() }}><Play size={13} fill="currentColor" /><span>Load demo</span></button>
@@ -252,11 +254,14 @@ function GuestMode() {
           </div>
           <div className="model-info">
             <span><Layers3 size={15} /> {mall.floors.length} {mall.floors.length === 1 ? 'floor' : 'floors'}</span>
-            <span><FlaskConical size={15} /> {activeBuilding?.document ? 'Configured model' : 'Synthetic model'}</span>
+            <span><FlaskConical size={15} /> {!activeBuilding || activeBuilding.id === 'academic' ? 'Synthetic model' : 'Imported model'}</span>
           </div>
         </section>
         {navigation && <nav className="mobile-jumps" aria-label="Jump to">
-          <a href="#journey-map">Map</a><a href="#route-planner">Plan route</a><a href="#demo-library">Demos</a>
+          <a href="#journey-map">Map</a><a href="#route-planner">Plan route</a><a href="#demo-library" onClick={() => {
+            const library = document.getElementById('demo-library')
+            if (library instanceof HTMLDetailsElement) library.open = true
+          }}>Demos</a>
         </nav>}
         <BuildingSelector compare={() => { if (!compare) toggleComparison(); setMode('navigation') }} />
         {guide !== null && <GuidedDemo step={guide} busy={routeLoading || guide === 9 && analysis.loading} onStep={openStep} onClose={closeGuide} />}
@@ -268,12 +273,20 @@ function GuestMode() {
         {scanner && navigation && <Suspense fallback={<p role="status">Opening scanner…</p>}>
           <AccessibilityScanner key={scanner} demo={scanner === 'demo'} close={closeScanner} />
         </Suspense>}
-        {mode === 'benchmark' ? <Benchmark initialView={benchmarkView} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
+        {mode === 'benchmark' ? <Benchmark initialView={benchmarkView} onBack={() => {
+          setMode('navigation')
+          requestAnimationFrame(() => simulatorTab.current?.focus())
+        }} /> : <div className={'simulation-layout' + (navigation ? '' : ' analysis-layout')}>
           {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} loadCheckpoints={loadCheckpoints} loadScanner={loadScanner} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
             <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading building model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
+            <nav className="map-section-links" aria-label="Map tools">
+              <a href="#infrastructure-controls">Simulate an outage</a>
+              <a href="#environmental-evidence">Evidence</a>
+              <a href="#community-reports">Community reports</a>
+            </nav>
             <InfrastructureControls />
             <EvidencePanel />
             <CommunityReports />
@@ -284,7 +297,7 @@ function GuestMode() {
           </div>
         </div>}
         <footer className="app-footer">
-          <span><CircleHelp size={13} /> Synthetic layout and assumptions for demonstration only</span>
+          <span><CircleHelp size={13} /> Routes are simulated. Observe current conditions before travelling.</span>
         </footer>
       </main>
     </div>
