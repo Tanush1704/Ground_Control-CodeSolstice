@@ -190,3 +190,11 @@ Chrome verification used synthetic accounts and isolated databases at desktop an
 - Recheck the active profile from a confirmed waypoint, retain walking progress during location correction, and clear stale notifications on arrival.
 - Explain total travel, walking, relevant rest locations and profile-compatible stretches independently.
 - Verified 134 backend and 39 frontend tests, TypeScript and the production build. Chrome exercised both wheelchair lift routes, 16/25/35 m endurance cases, custom import and calibration, profile retention and switching, scanner review and guided evidence and fallback scenarios.
+
+### CP-06 · Hosted showcase
+
+- Published the [V6.1 showcase](https://groundcontrol-v61.vercel.app/) from public source `57e6ab2`. The frontend and account gateway use HTTPS. The backend keeps private account data in persistent SQLite storage. Hosting configuration stays outside the repository.
+- Verified registration, secure cookies, CSRF rejection, sign-out and sign-in in Chrome. All five starters persisted across a backend reload, including the selected powered wheelchair profile. The original session and a fresh sign-in both worked.
+- From Main entrance to Cinema, manual wheelchair and crutch-assisted profiles used the 39.08 m West elevator route. Powered wheelchair and scooter profiles used the 45.88 m East route. The limited walking preset had no feasible trip under its demonstration settings.
+- Guest Mode recovered from a simulated West elevator outage via the East elevator. Conflicting reports, expired breakdowns and fresh evidence produced distinct states. Shared imports, edits and report submissions returned HTTP 403 as intended.
+- Verified 135 backend and 39 frontend tests, TypeScript and the production build. The single worker briefly returned HTTP 502 during reload. Check both health endpoints after maintenance before testing sign-in.
