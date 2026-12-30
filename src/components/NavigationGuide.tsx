@@ -32,6 +32,7 @@ export function NavigationGuide({ first, overview = false }: { first: boolean; o
     const result = { fixture, observation, community, checkpoint, constraint, end: destination, destinationFloor, status: state.status, warning,
       floor: floor === null ? 'Between floors' : floorName(floor) }
     if (state.loading || state.recoveryBusy) return { ...result, icon: 'ahead' as const, text: 'Updating route', detail: 'Visitor holding position' }
+    if (state.recoveryHold) return { ...result, icon: 'ahead' as const, text: 'Navigation paused', detail: 'Confirm a landmark to continue' }
     if (state.status === 'blocked' || state.error) return { ...result, icon: 'warning' as const, text: 'Visitor stopped', detail: state.error ? 'Routing is unavailable' : 'No accessible route available' }
     if (state.status === 'arrived') return { ...result, icon: 'flag' as const, text: 'Destination reached', detail: result.floor }
     return { ...result, ...nextInstruction(state.motion, target) }
