@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .accounts import router as account_router
-from .account_store import AccountStoreUnavailable
+from .account_store import AccountStoreUnavailable, ProfileNotFound
 from .resilient_routes import SegmentRequest, routed, locked_fallbacks
 from .resilience import Strategy
 from .recovery import RecoveryInput, Reports, recover
@@ -73,6 +73,11 @@ async def validation_errors(request: Request, error: RequestValidationError):
 @app.exception_handler(AccountStoreUnavailable)
 async def account_storage_error(_request: Request, _error: AccountStoreUnavailable):
     return JSONResponse(status_code=503, content={"detail": "Account storage is temporarily unavailable"})
+
+
+@app.exception_handler(ProfileNotFound)
+async def profile_not_found(_request: Request, _error: ProfileNotFound):
+    return JSONResponse(status_code=404, content={"detail": "Mobility profile not found"})
 
 
 @app.exception_handler(ReportStoreUnavailable)
