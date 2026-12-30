@@ -217,3 +217,11 @@ test('a terminal rest cannot reset walking distance until the scheduled time act
   assert.equal(incomplete.walked, 11.4)
   assert.equal(restProgress(incomplete, 1, {}).walked, 0)
 })
+
+test('floor labels follow declared building levels and preserve nonstandard names', async () => {
+  const { floorName } = await vite.ssrLoadModule('/src/simulation/guidance.ts')
+  const floors = [{ id: 2, label: 'Library mezzanine' }, { id: 0, label: 'Street' }, { id: 1, label: 'Studio' }]
+  assert.equal(floorName(2, floors), 'Library mezzanine')
+  assert.equal(floorName(0, floors), 'Street')
+  assert.equal(floorName(7, floors), 'Floor 7')
+})
