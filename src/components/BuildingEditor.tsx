@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type MouseEvent } from 'react'
+import { ChevronDown, Layers3 } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { activeBuilding, exportBuilding, importBuilding, switchBuilding, updateBuilding,
   type BuildingDocument, type BuildingNode, type BuildingFloor, type Connection, type Measurement } from '../simulation/building'
 import { calibratedScale, readReference, referenceScale, type PlanPoint } from '../simulation/planReference'
@@ -20,11 +21,13 @@ function NumberField({ label, value, update, min, max, increment = step }: {
 
 function Quality({ value, update, label }: { value: Measurement; update: (value: Measurement) => void; label: string }) {
   return <label>{label}<select aria-label={label} value={value} onChange={event => update(event.target.value as Measurement)}>
-    {qualities.map(quality => <option key={quality}>{quality}</option>)}
+    {qualities.map(quality => <option key={quality} value={quality}>{quality[0].toUpperCase() + quality.slice(1)}</option>)}
   </select></label>
 }
 
 export default function BuildingEditor({ close }: { close: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
   const [doc, setDoc] = useState(() => structuredClone(activeBuilding?.document ?? blank))
   const [floor, setFloor] = useState(0)
   const [nodeId, setNodeId] = useState('')
@@ -37,6 +40,7 @@ export default function BuildingEditor({ close }: { close: () => void }) {
   const [pdfPage, setPdfPage] = useState(1)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [saveError, setSaveError] = useState('')
   const level = doc.floors.find(item => item.id === floor)!
   const node = doc.nodes.find(item => item.id === nodeId)
   const edge = doc.connections.find(item => item.id === edgeId)
@@ -115,13 +119,14 @@ export default function BuildingEditor({ close }: { close: () => void }) {
   }
 
   async function save(copy: boolean) {
+    setSaveError('')
     setBusy(true)
     setMessage('')
     try {
       const result = editable && !copy ? await updateBuilding(activeBuilding!.id, activeBuilding!.revision!, doc) : await importBuilding(doc)
       switchBuilding(result.id)
     } catch (issue) {
-      setMessage(issue instanceof Error ? issue.message : 'The building could not be saved.')
+      setSaveError(issue instanceof Error ? issue.message : 'The building could not be saved.')
     } finally { setBusy(false) }
   }
 
@@ -129,17 +134,24 @@ export default function BuildingEditor({ close }: { close: () => void }) {
   const startTool = (next: typeof mode) => { setPoints([]); setMode(next); setMessage('') }
 
   return <section className="panel building-editor" aria-labelledby="building-editor-title">
-    <div className="resilience-heading"><h2 id="building-editor-title">Building editor</h2>
-      <button className="resilience-button" disabled={busy} onClick={close}>Close editor</button></div>
-    <fieldset disabled={busy} className="editor-fields">
+    <div className="resilience-heading">
+      <div className="panel-heading"><span className="section-icon"><Layers3 size={18} aria-hidden="true" /></span>
+        <h2 id="building-editor-title" ref={heading} tabIndex={-1}>Building editor</h2></div>
+      <button className="resilience-button" disabled={busy} onClick={close}>Close editor</button>
+    </div>
+    <details className="mobility-disclosure editor-metadata">
+      <summary>Building details <span>{doc.name}</span><ChevronDown size={15} aria-hidden="true" /></summary>
+      <fieldset disabled={busy} className="editor-fields">
       <label>Building name<input aria-label="Building name" maxLength={100} value={doc.name} onChange={e => setDoc({ ...doc, name: e.target.value })} /></label>
       <label>Data provenance<input aria-label="Data provenance" maxLength={400} value={doc.provenance} onChange={e => setDoc({ ...doc, provenance: e.target.value })} /></label>
       <NumberField label="Building width (m)" value={doc.width} update={value => setDoc({ ...doc, width: value ?? 0 })} min={1} max={500} />
       <NumberField label="Building depth (m)" value={doc.depth} update={value => setDoc({ ...doc, depth: value ?? 0 })} min={1} max={500} />
       <NumberField label="Floor height (m)" value={doc.floor_height} update={value => setDoc({ ...doc, floor_height: value ?? 0 })} min={2} max={8} />
-    </fieldset>
+      </fieldset>
+    </details>
     <div className="editor-layout">
-      <div>
+      <div className="editor-floor">
+        <h3>Floor plan</h3>
         <fieldset disabled={busy} className="editor-fields">
           <label>Editor floor<select aria-label="Editor floor" value={floor} onChange={e => { setFloor(Number(e.target.value)); startTool('select') }}>
             {doc.floors.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
@@ -149,18 +161,27 @@ export default function BuildingEditor({ close }: { close: () => void }) {
             setDoc({ ...doc, floors: [...doc.floors, { id, label: 'Level ' + id }] })
             setFloor(id); startTool('select')
           }}>Add floor</button>
-          <NumberField label="PDF page" value={pdfPage} update={value => setPdfPage(value ?? 1)} min={1} increment={1} />
-          <label>Floor plan reference<input aria-label="Floor plan reference" type="file" accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
-            onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void upload(file); e.currentTarget.value = '' }} /></label>
         </fieldset>
-        {plan && <p className="mobility-hint">{plan.source} · {plan.metres_per_pixel ? plan.metres_per_pixel.toPrecision(4) + ' m/pixel' : 'Uncalibrated reference'}</p>}
+        <details className="mobility-disclosure editor-reference">
+          <summary>Floor-plan reference <ChevronDown size={15} aria-hidden="true" /></summary>
+          <p>Use a PNG, JPEG or PDF as a placement guide. Choose a PDF page before uploading.</p>
+          <fieldset disabled={busy} className="editor-fields">
+            <NumberField label="PDF page" value={pdfPage} update={value => setPdfPage(value ?? 1)} min={1} increment={1} />
+            <label>Floor plan reference<input aria-label="Floor plan reference" type="file" accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+              onChange={e => { const file = e.currentTarget.files?.[0]; if (file) void upload(file); e.currentTarget.value = '' }} /></label>
+          </fieldset>
+        </details>
+        {plan && <p className="editor-scale"><strong>{plan.metres_per_pixel ? 'Calibrated scale' : 'Scale needs calibration'}</strong>
+          {' · '}{plan.metres_per_pixel ? plan.metres_per_pixel.toPrecision(4) + ' m/pixel · ' : ''}{plan.source}</p>}
         <div className="checkpoint-actions">
           <button className="resilience-button" disabled={busy} aria-pressed={mode === 'add'} onClick={() => startTool('add')}>Place landmark on plan</button>
           <button className="resilience-button" disabled={!node || busy} aria-pressed={mode === 'move'} onClick={() => startTool('move')}>Move selected landmark</button>
           <button className="resilience-button" disabled={!plan || busy} aria-pressed={mode === 'calibrate'} onClick={() => startTool('calibrate')}>Mark scale points</button>
         </div>
-        {mode !== 'select' && <p role="status">{mode === 'calibrate' ? 'Select two reference points with a known distance.' : 'Select a position on the plan.'}</p>}
-        <svg className="editor-plan" role="img" aria-label="Floor plan and placed graph" viewBox={[-width / 2, -depth / 2, width, depth].join(' ')} onClick={hit}>
+        {mode !== 'select' && <p className="editor-instruction" role="status">{mode === 'calibrate'
+          ? (points.length < 2 ? `Mark point ${points.length + 1} of 2 on the plan. Choose points with a known distance.` : 'Enter the known distance between the points.')
+          : mode === 'move' ? 'Select the new position for this landmark.' : 'Select where to place the new landmark.'}</p>}
+        <svg className="editor-plan" role="img" aria-label={level.label + " floor plan and placed graph"} viewBox={[-width / 2, -depth / 2, width, depth].join(' ')} onClick={hit}>
           <rect x={-width / 2} y={-depth / 2} width={width} height={depth} fill="#f5f3ed" />
           {plan && <image href={plan.image} width={plan.pixel_width * scale} height={plan.pixel_height * scale}
             x={-plan.pixel_width * scale / 2} y={-plan.pixel_height * scale / 2} opacity={.64} />}
@@ -184,6 +205,8 @@ export default function BuildingEditor({ close }: { close: () => void }) {
         </div>}
       </div>
       <div className="editor-properties">
+        <h3>Navigation network</h3>
+        <p className="editor-instruction">Landmarks mark recognizable places. Connections describe paths between them.</p>
         <fieldset disabled={busy}>
           <legend>Landmarks</legend>
           <div className="editor-fields">
@@ -253,9 +276,10 @@ export default function BuildingEditor({ close }: { close: () => void }) {
         </fieldset>
       </div>
     </div>
-    <p className="mobility-hint">Plans guide placement. Only explicitly measured clearance and known physical attributes qualify a connection for verified routing.</p>
+    <p className="editor-instruction">Mark dimensions as measured only when you have a direct measurement. Estimated and unknown values can explain a route exclusion. Calibrating a plan sets scale only.</p>
     {message && <p role="status">{message}</p>}
-    <div className="checkpoint-actions">
+    {saveError && <p className="building-validation" role="alert"><strong>Building could not be saved.</strong> {saveError}</p>}
+    <div className="checkpoint-actions editor-save">
       <button className="checkpoint-primary" disabled={busy} onClick={() => void save(false)}>{busy ? 'Working…' : 'Save and open building'}</button>
       {editable && <button className="resilience-button" disabled={busy} onClick={() => void save(true)}>Save as new building</button>}
       <button className="resilience-button" disabled={busy} onClick={() => exportBuilding(doc)}>Export draft JSON</button>
