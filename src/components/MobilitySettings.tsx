@@ -72,7 +72,7 @@ export function MobilitySettings() {
     </div>
     <details className="mobility-disclosure">
       <summary><SlidersHorizontal size={15} /> Customize profile <ChevronDown size={14} /></summary>
-      <p className="mobility-hint">{demoProfile ? 'Demo preset. Edits apply to this trip and save on this device for Judge Mode.' : 'Functional measurements saved on this device for Judge Mode.'}</p>
+      <p className="mobility-hint">{demoProfile ? 'Demo preset. Edits apply to this trip and save on this device for Guest Mode.' : 'Functional measurements saved on this device for Guest Mode.'}</p>
       <fieldset>
         <legend>Physical requirements</legend>
         <div className="mobility-grid">
