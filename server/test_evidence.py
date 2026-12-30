@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import ValidationError
 
-from server.evidence import InfrastructureState as State, Observation, resolve_state
+from server.evidence import EvidenceSnapshot, InfrastructureState as State, Observation, resolve_state
 
 
 NOW = datetime(2026, 12, 18, 12, tzinfo=UTC)
@@ -36,6 +36,13 @@ class InfrastructureEvidenceTest(unittest.TestCase):
         expiry = NOW + timedelta(minutes=1)
         self.assertEqual(resolve_state("west_lift", [breakdown], as_of=expiry), State.STALE)
         self.assertEqual(resolve_state("west_lift", [old_confirmation, breakdown], as_of=expiry), State.STALE)
+
+    def test_recheck_skips_expiry_when_another_observation_keeps_the_state(self):
+        reports = [observe(validity=10), observe(validity=30, source="maintenance")]
+        snapshot = EvidenceSnapshot.from_observations(NOW, {"west_lift"}, reports)
+        self.assertEqual(snapshot.features["west_lift"].recheck_at, NOW + timedelta(seconds=30))
+        stale = EvidenceSnapshot.from_observations(NOW + timedelta(seconds=30), {"west_lift"}, reports)
+        self.assertIsNone(stale.features["west_lift"].recheck_at)
 
     def test_current_reports_from_different_sources_can_conflict(self):
         reports = [observe(validity=30), observe(available=False, source="maintenance")]
