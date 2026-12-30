@@ -164,3 +164,12 @@ For a future pilot, prioritise ownership verification, recovery, full account er
 Profile schema version 4 was verified against a temporary V6 database. Registration creates five editable profile records without selecting one. Migration preserves saved profiles and history. A profile switch within a journey pauses playback and preserves walking progress. Between waypoints the visitor confirms a landmark before receiving a new route. Individual deletion keeps journey history. Removing the final profile opens an empty state with custom creation available.
 
 Verification passed 129 Python tests, 33 Node tests and the production build. Chrome exercised all five options and management on a synthetic account, end-of-list deletion and recreation, and desktop and mobile views with isolated databases.
+
+### CP-03 · Final reliability improvements
+
+- Reuse floor names from the active building dataset in Guest and User Mode. The imported three-floor fixture crosses two elevator connections. Grandview uses its existing renderer and guided demonstrations.
+- Carry imported seating provenance into routing. Unknown and estimated seating cannot reset walking endurance, and missing aid-space dimensions have a separate diagnostic. Operational evidence must also support any required rest.
+- Recheck live evidence at upcoming state-change boundaries. Relevant expiry pauses playback and preserves the current position, confirmed landmark and accumulated walking distance. Fallback-only changes update backups without replacing the primary path. Simulated demonstrations keep their scenario clock.
+- Use read-only shared data in a public showcase by setting `GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY=1` on public instances. The setting blocks persistent building imports, editing and report submission in every mode while retaining shared reads and session-local demos. Real-world permissions, retention, moderation, trusted provenance and public abuse controls remain future work.
+
+Chrome verified the local production preview using synthetic fixtures, synthetic accounts and isolated databases. Desktop and mobile checks covered custom floor labels. The 23 m rest scenario distinguished measured from unknown seating, and real report expiry paused the West elevator journey and selected an East elevator alternative. Cross-account profile deletion was rejected.
