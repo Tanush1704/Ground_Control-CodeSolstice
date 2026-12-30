@@ -182,3 +182,11 @@ Chrome verified the local production preview using synthetic fixtures, synthetic
 - Separate floor-plan reference scale from measured navigation attributes. Distinguish local scanner results, human confirmation and the scope of the saved observation.
 
 Chrome verification used synthetic accounts and isolated databases at desktop and mobile widths. Pointer-based plan calibration and physical-device and screen-reader validation remain limitations.
+
+### CP-05 · Release corrections
+
+- Keep Grandview as the sole default catalog entry. Preserve custom editing, normalized duplicate imports and the academic graph as a synthetic test fixture.
+- Align lift cabin points, stair and escalator landings and the upper walkable floor with the modeled graph. Regression checks sample all same-floor segments against the procedural floors and obstacles.
+- Recheck the active profile from a confirmed waypoint, retain walking progress during location correction, and clear stale notifications on arrival.
+- Explain total travel, walking, relevant rest locations and profile-compatible stretches independently.
+- Verified 134 backend and 39 frontend tests, TypeScript and the production build. Chrome exercised both wheelchair lift routes, 16/25/35 m endurance cases, custom import and calibration, profile retention and switching, scanner review and guided evidence and fallback scenarios.
