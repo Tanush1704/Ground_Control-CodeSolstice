@@ -20,7 +20,7 @@ from .account_store import (
 from .building_api import building_scope
 from .buildings import Id
 from .mall_graph import building
-from .settings import account_database_path, account_origin
+from .settings import account_database_path, account_origin, account_proxy_origin
 
 router = APIRouter(prefix="/api/account", tags=["accounts"])
 SESSION_SECONDS = 7 * 86400
@@ -70,11 +70,13 @@ def origin_for(request: Request) -> str:
     candidate = f"{parsed.scheme}://{parsed.netloc}"
     try:
         configured = account_origin()
+        proxy = account_proxy_origin()
     except ValueError:
         raise HTTPException(503, "Account origin is misconfigured") from None
     if configured:
-        if candidate != configured:
+        if candidate not in {configured, proxy}:
             raise HTTPException(403, "Open the application at its configured account origin")
+        return configured
     elif parsed.scheme != "http" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
         raise HTTPException(403, "Account access requires a configured HTTPS origin")
     return candidate
