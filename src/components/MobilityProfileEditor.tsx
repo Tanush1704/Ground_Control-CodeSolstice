@@ -33,8 +33,8 @@ const numericFields = [...hardFields, ...enduranceFields] as const
 type NumericField = typeof numericFields[number]
 type Measurements = Record<NumericField, string>
 
-export function profileLabel(value: AccountMobility) {
-  return types[value.custom ? 'custom' : value.preset].label
+export function profilePresentation(value: AccountMobility) {
+  return types[value.custom ? 'custom' : value.preset]
 }
 
 function initialMeasurements(value: AccountMobility | null): Measurements {
@@ -45,10 +45,11 @@ function initialMeasurements(value: AccountMobility | null): Measurements {
 export function MobilityProfileEditor({ current, cancel, save, busy }: {
   current: AccountMobility | null
   cancel: () => void
-  save: (profile: AccountMobility) => Promise<void>
+  save: (profile: AccountMobility, name?: string) => Promise<void>
   busy: boolean
 }) {
   const [stage, setStage] = useState(0)
+  const [name, setName] = useState('')
   const [type, setType] = useState<MobilityType | ''>(current?.custom ? 'custom' : current?.preset ?? '')
   const [values, setValues] = useState(() => initialMeasurements(current))
   const [stairs, setStairs] = useState(current ? String(current.hard.stairs) : '')
@@ -128,7 +129,11 @@ export function MobilityProfileEditor({ current, cancel, save, busy }: {
         rest_seconds: limited ? Number(values.rest_seconds) : current?.endurance.rest_seconds ?? 30,
       },
     }
-    void save(payload)
+    if (!current && !name.trim()) {
+      setError('Enter a profile name.')
+      return
+    }
+    void save(payload, current ? undefined : name.trim())
   }
 
   return <form className="profile-editor" onSubmit={submit} aria-busy={busy}>
@@ -228,11 +233,15 @@ export function MobilityProfileEditor({ current, cancel, save, busy }: {
       <h4>Routing preferences</h4>
       <p>{Object.entries(preferences).filter(([id]) => selected[id as keyof Preferences]).map(([, label]) => label).join(' · ') || 'None selected'}</p>
     </div>}
+    {stage === 3 && !current && <label className="profile-input">
+      <span>Profile name</span>
+      <input value={name} maxLength={60} required onChange={event => setName(event.target.value)} />
+    </label>}
     {error && <p className="account-message" role="alert">{error}</p>}
     <div className="account-actions">
       <button className="primary-button" type="submit" disabled={busy}>{stage === 3 ? busy ? 'Saving…' : 'Save mobility profile' : 'Continue'}</button>
       {stage > 0 && <button className="account-secondary" type="button" disabled={busy} onClick={() => move(stage - 1)}>Back</button>}
-      <button className="account-secondary" type="button" disabled={busy} onClick={cancel}>{current ? 'Cancel editing' : 'Finish later'}</button>
+      <button className="account-secondary" type="button" disabled={busy} onClick={cancel}>{current ? 'Cancel editing' : 'Cancel creation'}</button>
     </div>
   </form>
 }
