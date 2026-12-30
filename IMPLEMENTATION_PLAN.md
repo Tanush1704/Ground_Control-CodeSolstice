@@ -154,9 +154,13 @@ For a future pilot, prioritise ownership verification, recovery, full account er
 - Use Guest Mode as the single public simulator and expose Sign in, Create account, and Continue as guest at entry.
 - Preserve the existing simulator and report isolation. Map legacy `mode=judge` and `mode=demo` to `mode=guest` while keeping the rest of the URL.
 
-### CP-02 · Starter profiles, pending separate approval
+### CP-02 · Multiple mobility profiles completed and verified
 
 - Make the active profile switcher prominent and directly accessible in navigation. Keep switching quick when no journey is active. Pause and verify a route before resuming an active journey under changed requirements.
 - Explain functional differences between the five starters concisely. The existing 16 m demonstration limit is illustrative. It does not represent a medical default.
 - If the final profile is deleted, show a deliberate empty state with a clear Create profile action. Do not regenerate deleted starters.
 - Preserve existing profiles and journey history through migration, maintain account isolation, and keep the current profile constraints and routing engine.
+
+Profile schema version 4 was verified against a temporary V6 database. Registration creates five editable profile records without selecting one. Migration preserves saved profiles and history. A profile switch within a journey pauses playback and preserves walking progress. Between waypoints the visitor confirms a landmark before receiving a new route. Individual deletion keeps journey history. Removing the final profile opens an empty state with custom creation available.
+
+Verification passed 129 Python tests, 33 Node tests and the production build. Chrome exercised all five options and management on a synthetic account, end-of-list deletion and recreation, and desktop and mobile views with isolated databases.
