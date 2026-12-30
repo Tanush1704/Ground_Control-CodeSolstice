@@ -1,8 +1,8 @@
-import { CircleHelp, LocateFixed, MapPin } from 'lucide-react'
+import { CircleHelp, LocateFixed, MapPin, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { adjacent, atCheckpoint, landmarkLabel, landmarks, recoveryReasons, type RecoveryReason } from '../simulation/checkpoints'
-import { features } from '../simulation/mall'
+import { adjacent, atCheckpoint, landmarkLabel, landmarkName, landmarks, recoveryReasons, type RecoveryReason } from '../simulation/checkpoints'
+import { featureById, features } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
 
 function RecoveryDialog({ help, close }: { help: boolean; close: () => void }) {
@@ -27,13 +27,13 @@ function RecoveryDialog({ help, close }: { help: boolean; close: () => void }) {
     event.preventDefault()
     if (await recover({ reason, node, previous: approach || undefined, affected: affected || undefined, extraWalking: Number(extraWalking) })) close()
   }
-  return <dialog ref={dialog} className="checkpoint-dialog" aria-labelledby="checkpoint-dialog-title" onCancel={event => {
+  return <dialog ref={dialog} className="checkpoint-dialog" aria-labelledby="checkpoint-dialog-title" aria-describedby="checkpoint-dialog-help" onCancel={event => {
     event.preventDefault()
     if (!busy) close()
   }}>
     <form onSubmit={event => void submit(event)}>
       <div className="panel-heading"><span className="section-icon"><MapPin size={18} /></span><h2 id="checkpoint-dialog-title">{help ? 'I’m stuck' : 'Confirm or correct your landmark'}</h2></div>
-      <p>Choose a landmark you can identify. If you’re unsure, pause where it’s safe and ask someone nearby to help identify it if possible.</p>
+      <p id="checkpoint-dialog-help">Choose a landmark you can identify. GroundControl checks the remaining route using your current walking progress.</p>
       {help && <label>What happened?<select aria-label="What happened?" value={reason} onChange={event => { setReason(event.target.value as RecoveryReason); setAffected('') }}>
         {Object.entries(recoveryReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>}
@@ -69,11 +69,11 @@ function RecoveryDialog({ help, close }: { help: boolean; close: () => void }) {
   </dialog>
 }
 
-export function CheckpointControls() {
+export function CheckpointControls({ id }: { id?: string }) {
   const [dialog, setDialog] = useState<'help' | 'confirm' | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
-  const { confirmation, estimated, busy, pause, message } = useSimulator(useShallow(state => ({
-    confirmation: state.confirmed,
+  const { confirmation, estimated, waypoint, busy, pause, message, disruption, restDetour } = useSimulator(useShallow(state => ({
+    confirmation: state.confirmed, waypoint: state.motion.node, disruption: state.disruption, restDetour: Boolean(state.recoveryRest),
     estimated: !state.confirmationCurrent,
     busy: state.loading || state.evidenceBusy || state.recoveryBusy,
     pause: state.pause, message: state.recoveryMessage,
@@ -87,17 +87,26 @@ export function CheckpointControls() {
     setDialog(null)
     requestAnimationFrame(() => opener.current?.focus())
   }
-  return <section className="checkpoint-controls" aria-label="Checkpoint location and recovery">
+  const affected = disruption?.affectedLink?.map(landmarkName).join(' → ')
+    || disruption?.features.map(id => featureById[id]?.label).filter(Boolean).join(', ')
+  return <section id={id} tabIndex={id ? -1 : undefined} className="checkpoint-controls" aria-label="Checkpoint location and recovery">
     <div className="checkpoint-location">
       {estimated ? <MapPin size={18} /> : <LocateFixed size={18} />}
       <div><strong>{estimated ? 'Simulated position estimate' : 'Confirmed landmark'}</strong>
-        <small>{confirmation ? (estimated ? 'Last confirmed · ' : '') + landmarkLabel(confirmation) : 'Confirm a visible landmark to check your location.'}</small></div>
+        <small>{confirmation ? (estimated ? 'Last confirmed · ' : '') + landmarkLabel(confirmation)
+        : 'Last simulated waypoint · ' + landmarkName(waypoint)}</small></div>
     </div>
     <div className="checkpoint-actions">
       <button className="resilience-button" disabled={busy} onClick={event => open('confirm', event.currentTarget)}>Confirm or correct landmark</button>
       <button className="checkpoint-primary" disabled={busy} onClick={event => open('help', event.currentTarget)}><CircleHelp size={17} /> I'm stuck</button>
     </div>
-    {message && !dialog && <p role="status" className="checkpoint-result">{message}</p>}
+    {!dialog && (message || disruption) && <div className="checkpoint-result" role="status">
+      {disruption && <strong><TriangleAlert size={15} aria-hidden="true" />
+        {disruption.status === 'blocked' ? 'Recovery route unavailable' : restDetour ? 'Rest detour available' : 'Replacement route available'}</strong>}
+      {affected && <p>Affected · {affected}</p>}
+      {message ? <p>{message}</p> : disruption && <p>{disruption.status === 'rerouted'
+        ? 'Checked from the visitor’s current position against this profile.' : 'Confirm a landmark to check recovery options.'}</p>}
+    </div>}
     {dialog && <RecoveryDialog help={dialog === 'help'} close={close} />}
   </section>
 }
