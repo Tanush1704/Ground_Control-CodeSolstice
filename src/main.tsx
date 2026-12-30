@@ -10,7 +10,7 @@ import { ResilienceDemo } from './components/ResilienceDemo'
 import { ResiliencePanel } from './components/ResiliencePanel'
 import { EvidenceDemo, evidenceDemoScenario } from './components/EvidenceDemo'
 import { BuildingSelector } from './components/BuildingSelector'
-import { activeBuilding, judgeMode } from './simulation/building'
+import { activeBuilding, guestMode } from './simulation/building'
 import { CommunityReports } from './components/CommunityReports'
 import { EvidencePanel } from './components/EvidencePanel'
 import { GuidedDemo } from './components/GuidedDemo'
@@ -25,7 +25,7 @@ import './styles.css'
 const AccessibilityScanner = lazy(() => import('./components/AccessibilityScanner'))
 const Viewport = lazy(() => import('./components/Viewport'))
 
-function JudgeMode() {
+function GuestMode() {
   const scannerOpener = useRef<HTMLElement | null>(null)
   const [scanner, setScanner] = useState<'scanner' | 'demo' | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
@@ -45,7 +45,7 @@ function JudgeMode() {
   const analysis = useAnalysis(mode === 'analysis')
 
   useEffect(reset, [reset])
-  useEffect(() => { document.title = "GroundControl | Judge Mode · " + mall.name }, [])
+  useEffect(() => { document.title = "GroundControl | Guest Mode · " + mall.name }, [])
 
   useEffect(() => {
     const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
@@ -235,7 +235,7 @@ function JudgeMode() {
   }, [guide])
 
   return (
-    <div className="judge-mode">
+    <div className="guest-mode">
       <header className="app-header">
         <div className="header-inner">
           <Brand onHome={event => { event.preventDefault(); setMode('navigation') }} />
@@ -255,7 +255,7 @@ function JudgeMode() {
       <main className="workspace">
         <section className="intro" aria-labelledby="page-title">
           <div>
-            <span className="mode-label">Judge Mode · Simulated journeys</span>
+            <span className="mode-label">Guest Mode · Simulated journeys</span>
             <h1 id="page-title">{mall.name}</h1>
           </div>
           <div className="model-info">
@@ -300,5 +300,5 @@ function JudgeMode() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode>
-  {judgeMode ? <JudgeMode /> : <AccountAccess />}
+  {guestMode ? <GuestMode /> : <AccountAccess />}
 </StrictMode>)
