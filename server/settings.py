@@ -60,6 +60,17 @@ def account_origin() -> str | None:
     return origins[0]
 
 
+def account_proxy_origin() -> str | None:
+    """Exact HTTPS backend origin seen after an approved same-origin frontend rewrite."""
+    raw = os.environ.get("GROUNDCONTROL_ACCOUNT_PROXY_ORIGIN", "")
+    if not raw:
+        return None
+    origins = allowed_origins(raw)
+    if len(origins) != 1 or not origins[0].startswith("https://"):
+        raise ValueError("GROUNDCONTROL_ACCOUNT_PROXY_ORIGIN must be one exact HTTPS origin")
+    return origins[0]
+
+
 def private_storage_conflict() -> bool:
     """Reserve both report namespaces, including dynamically allocated building files."""
     private = account_database_path()
