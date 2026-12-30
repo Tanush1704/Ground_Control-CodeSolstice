@@ -33,8 +33,8 @@ export default function Viewport({ personal = false, navigation, metrics, demoRe
   const [floor, setFloor] = useState<Floor>('all')
   const [view, setView] = useState<CameraView>('iso')
   const [command, setCommand] = useState<ViewCommand>({ action: 'reset', sequence: 0 })
-  const { status, proposed, loading, resting, seating, disrupted, preview, uncertain } = useSimulator(useShallow(state => ({
-    disrupted: Boolean(state.disruption), preview: Boolean(state.preview), uncertain: Boolean(state.routes?.uncertain_alternative), status: state.status, resting: Boolean(currentRest(state.motion)),
+  const { status, proposed, loading, resting, seating, disrupted, replacement, preview, uncertain } = useSimulator(useShallow(state => ({
+    disrupted: Boolean(state.disruption), replacement: state.disruption?.status === 'rerouted', preview: Boolean(state.preview), uncertain: Boolean(state.routes?.uncertain_alternative), status: state.status, resting: Boolean(currentRest(state.motion)),
     seating: state.mobility.endurance.max_distance !== null || state.mobility.preferences.prefer_seating, proposed: Boolean(state.changes.proposed_ramp), loading: state.loading,
   })))
   const camera = (action: ViewCommand['action']) => setCommand(previous => ({ action, sequence: previous.sequence + 1 }))
@@ -52,6 +52,7 @@ export default function Viewport({ personal = false, navigation, metrics, demoRe
   const liveText = loading ? 'Updating route' : { running: resting ? 'Rest in progress' : 'Simulation running', paused: 'Simulation paused', ready: 'Ready to simulate', arrived: 'Visitor arrived', blocked: 'Route unavailable' }[status]
   return (
     <>
+    {personal && navigation && <CheckpointControls id="journey-location" />}
     <section tabIndex={-1} id="journey-map" className={'stage' + (overview ? '' : ' immersive')} aria-label={isMall ? 'Mall viewport' : 'Building viewport'}>
       <div className="scene-surface">
         <Scene floor={sceneFloor} mode={actualMode} view={view} command={command} proposed={proposed} onReady={setSceneReady}>
@@ -80,10 +81,10 @@ export default function Viewport({ personal = false, navigation, metrics, demoRe
       {!overview && <NavigationGuide first={actualMode === 'first'} />}
       {overview && <><div className="map-legend" aria-label="Map legend">
         {navigation && showRoutes && <>
-          <span><i className="legend-line accessible" />Accessible</span>
+          <span><i className="legend-line accessible" />{replacement ? 'Replacement route' : 'Accessible route'}</span>
           {!personal && <span><i className="legend-line conventional" />Conventional</span>}
           {!personal && uncertain && <span><i className="legend-line uncertain-route" />Uncertain alternative</span>}
-          {!personal && disrupted && <span><i className="legend-line before-disruption" />Original route</span>}
+          {disrupted && <><span><i className="legend-line before-disruption" />Original route</span><span><i className="legend-line affected-segment" />Affected segment</span></>}
         </>}
         {!navigation && <span><i className="legend-line critical" />Critical link</span>}
         {preview && <span><i className="legend-line conventional" />Fallback preview</span>}
@@ -97,7 +98,8 @@ export default function Viewport({ personal = false, navigation, metrics, demoRe
         <button aria-label={view === 'iso' ? 'Switch to overhead view' : 'Switch to 3D view'} title={view === 'iso' ? 'Overhead view' : '3D view'} onClick={toggleView}><Scan size={17} /></button>
       </div></>}
     </section>
-    {navigation && <CheckpointControls />}
+    {personal && navigation && overview && <div className="map-text-guide" aria-label="Text navigation guidance"><NavigationGuide first={false} overview /></div>}
+    {!personal && navigation && <CheckpointControls />}
     </>
   )
 }
