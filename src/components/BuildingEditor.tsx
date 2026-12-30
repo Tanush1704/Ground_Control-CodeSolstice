@@ -123,7 +123,8 @@ export default function BuildingEditor({ close }: { close: () => void }) {
     setBusy(true)
     setMessage('')
     try {
-      const result = editable && !copy ? await updateBuilding(activeBuilding!.id, activeBuilding!.revision!, doc) : await importBuilding(doc)
+      const draft = copy && doc.name === activeBuilding?.document?.name ? { ...doc, name: doc.name.slice(0, 93) + ' (copy)' } : doc
+      const result = editable && !copy ? await updateBuilding(activeBuilding!.id, activeBuilding!.revision!, doc) : await importBuilding(draft)
       switchBuilding(result.id)
     } catch (issue) {
       setSaveError(issue instanceof Error ? issue.message : 'The building could not be saved.')
