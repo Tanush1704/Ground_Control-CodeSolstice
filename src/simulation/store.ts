@@ -430,10 +430,14 @@ export const useSimulator = create<Simulator>((set, get) => {
       const legs = (routes?.accessible?.legs ?? []).map(edge => ({ edge, from: 0, to: 1 }))
       const rests = routes?.accessible?.rests ?? []
       const next = { ...atNode(selection.node, previous), legs, rests, walked }
-      const disruption = selection.reason === 'elevator' && selection.affected && state.routes?.accessible ? {
-        features: [selection.affected], original: state.routes.accessible,
-        status: outcome === 'destination' ? 'rerouted' as const : 'blocked' as const,
-        additional: outcome === 'destination' && routes?.accessible ? Math.round((routes.accessible.distance - remainingDistance(motion)) * 10) / 10 : null,
+      const fixture = selection.reason === 'elevator' ? selection.affected : undefined
+      const affectedLink: Disruption['affectedLink'] = selection.affected && (selection.reason === 'blocked' || selection.reason === 'turn')
+        ? [selection.node, selection.affected] : undefined
+      const disruption = state.routes?.accessible && (fixture || affectedLink) ? {
+        features: fixture ? [fixture] : [], affectedLink, original: state.routes.accessible,
+        status: outcome === 'destination' || outcome === 'rest' ? 'rerouted' as const : 'blocked' as const,
+        additional: exact && outcome === 'destination' && routes?.accessible
+          ? Math.round((routes.accessible.distance - remainingDistance(motion)) * 10) / 10 : null,
       } : null
       set({ ...summary, routes, motion: next, assessmentOffset: 0, approachDistance: 0, approachSeconds: 0, disruption,
         status: outcome === 'rest' ? 'paused' : plannedStatus('paused', outcome === 'destination', legs) })
