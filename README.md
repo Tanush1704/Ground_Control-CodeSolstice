@@ -6,11 +6,13 @@ GroundControl plans indoor journeys around the visitor’s equipment, turning sp
 
 Start with [local setup](#run-locally). This repository contains the public V6.1 source export. The two included buildings, visitor movement, checkpoint positions and evaluation scenarios are synthetic. Imported measurements come from the document author. A feasible simulated route does not certify an accessible building.
 
-## V6 · Accounts and mobility profiles
+## Accounts and mobility profiles
 
 Use **Sign in** to create an account or resume a session. **Continue as guest** opens the existing simulator. Register with an email address and a password of at least 12 characters. A session lasts seven days from sign-in. Signing out revokes the current browser session on the server.
 
-After registration, choose one of the six mobility types or **Custom mobility profile**. Enter your physical requirements, set a pace and any rest needs, then review the profile before saving. Measurements start blank. You can skip optional preferences and the continuous distance limit, or choose **Finish later** and return from **Account**. A saved profile skips onboarding on subsequent sign-ins. Use **Account → Edit mobility profile** to update it.
+After registration, choose **Manual wheelchair**, **Powered wheelchair**, **Mobility scooter**, **Crutch-assisted mobility**, or **Limited walking endurance** to plan a journey immediately. These are editable, illustrative starters. The 16 m walking limit comes from an existing mall demonstration and should be adjusted to personal needs. **Create a custom profile** opens the functional mobility editor.
+
+Use **Active mobility profile** on the navigation page to switch quickly before a trip. During an active trip, confirm the change and resume only after the remaining route is checked. Between waypoints, confirm your location at a safe landmark before continuing. **Manage profiles** lets you create, edit, rename, duplicate, and delete profiles.
 
 Install the dependencies using [Run locally](#run-locally). Launch the API and frontend preview in separate terminals from the V6 worktree.
 
@@ -25,15 +27,15 @@ GROUNDCONTROL_DEV_API_URL=http://127.0.0.1:8006 npm run preview -- --port 5179 -
 
 Open [the V6 preview](http://127.0.0.1:5179/). Use the same hostname on subsequent visits because the session cookie is host-only.
 
-- Private accounts, sessions, mobility profiles and throttling records use `.groundcontrol/accounts.sqlite3`. Set `GROUNDCONTROL_ACCOUNT_DB` to choose a dedicated file on a private persistent volume. Keep it separate from the building and report databases. The account repository uses transactional SQLite schema revisions via `PRAGMA user_version`. Back up the account database before upgrades and restrict access to backups.
+- Private accounts, sessions, mobility profiles and throttling records use `.groundcontrol/accounts.sqlite3`. Set `GROUNDCONTROL_ACCOUNT_DB` to choose a dedicated file on a private persistent volume. Keep it separate from the building and report databases. The account repository uses transactional SQLite schema revisions via `PRAGMA user_version`. V6.1 schema version 4 migrates saved profiles as active and preserves journey history. New accounts get five separate starters in the registration transaction. Signing in again does not recreate removed starters. Back up the account database before upgrades and restrict access to backups.
 - Passwords use Argon2id. The server retains a digest of each session token. The browser uses an HttpOnly, SameSite=Lax cookie and keeps its session-specific CSRF token in memory. Account writes require the exact application origin and a custom request header. Profile writes and logout additionally require the CSRF token. The profile editor also sends this token on reads to reject stale tabs after a session change. Registration and login have per-address and per-email attempt limits.
-- Authenticated `GET /api/account/profile` returns the account's saved mobility profile or `null`. `PUT /api/account/profile` validates the existing mobility schema and saves only to the current account. Account profiles and public simulator settings are isolated. Public routes use the submitted simulator profile. User Mode applies saved measurements. The public simulator uses its own trip settings.
+- The authenticated `/api/account/profiles` endpoints manage the signed-in account’s profile collection and active selection. Account profile data and public simulator settings are isolated. User Mode submits the active functional parameters to the routing engine, and the public simulator uses its own trip settings.
 - Local authentication works on HTTP loopback. For future HTTPS hosting, serve `/api/account/*` through the same HTTPS origin as the frontend, set `GROUNDCONTROL_ACCOUNT_ORIGIN` to that exact origin, and configure the trusted reverse proxy to preserve the public host and communicate the original HTTPS scheme. Secure cookies are enabled for HTTPS. The V5 split-origin deployment should keep serving its existing app.
 - Email verification, password reset and account deletion UI remain pending. Public community reports and shared building data retain their existing V5 behavior.
 
 ## V6 · User Mode
 
-Sign in and save a profile. Choose a building and search for places by name or floor. The journey preview checks the saved measurements, rest needs, reports and backup options. Start navigation to follow simulated movement. Confirm a landmark or use **I'm stuck** to recover. **Scan an obstacle** uses local camera or upload processing and requires confirmation. A shared report can affect later journeys. Community evidence refreshes every 30 seconds while the page is visible.
+Sign in and choose a profile. Choose a building and search for places by name or floor. The journey preview checks the saved measurements, rest needs, reports and backup options. Start navigation to follow simulated movement. Confirm a landmark or use **I'm stuck** to recover. **Scan an obstacle** uses local camera or upload processing and requires confirmation. A shared report can affect later journeys. Community evidence refreshes every 30 seconds while the page is visible.
 
 The private account database records the eight most recent distinct origin and destination pairs with building identifiers and labels when navigation starts. Clear the list from **Recent journeys**. The history omits timestamps, camera data and location trails.
 
@@ -49,7 +51,7 @@ In User Mode, type part of a place name, use arrow keys to highlight an option, 
 
 ## V6 · Privacy and production requirements
 
-**Account → Delete mobility profile → Delete profile and history** removes saved measurements, preferences and journeys together. It ends the current simulated trip. Sign-in credentials and shared reports remain. Use **Clear history** to keep the profile. Server sessions expire after seven days and expired rows are pruned on subsequent sign-ins. Throttling buckets are hashed and pruned on subsequent attempts after 15 minutes. Database backups need a separate expiry policy.
+Deleting one profile keeps the account’s journey history. Deleting the active profile ends the route plan and opens profile selection. If all profiles are gone, choose **Create a custom profile**. **Manage profiles → Clear mobility profiles and journey history** removes all saved mobility profiles and recent journeys after confirmation. Sign-in credentials and shared reports remain. Use **Clear history** to keep the profiles. Server sessions expire after seven days and expired rows are pruned on subsequent sign-ins. Throttling buckets are hashed and pruned on subsequent attempts after 15 minutes. Database backups need a separate expiry policy.
 
 Use a single HTTPS application origin, proxy account requests without changing Host, trust forwarded scheme and client address only from a configured reverse proxy, and apply request size limits. Configure `GROUNDCONTROL_ACCOUNT_ORIGIN` for the exact origin. Set `VITE_API_BASE_URL` only for a separate public simulation API, and restrict `GROUNDCONTROL_CORS_ORIGINS` to the intended frontend. Account requests always use the same origin. Exclude request bodies, cookies and CSRF headers from logs. Only serve the built dist directory. Existing cloud files target earlier releases.
 
