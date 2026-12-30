@@ -34,7 +34,7 @@ class RoutingTest(unittest.TestCase):
         self.assertTrue(all(graph.has_edge(leg["from"], leg["to"]) for leg in result["legs"]))
 
     def test_profile_constraints_exclude_unsafe_edges(self):
-        stairs = GRAPH["stair_ground"]["stair_upper"]
+        stairs = GRAPH["stair_ground"]["stair_top"]
         self.assertEqual(rejection(stairs, "wheelchair", {}), "stairs")
         self.assertEqual(rejection(stairs, "elderly", {}), "stairs")
         self.assertIsNone(rejection(stairs, "pedestrian", {}))
@@ -42,7 +42,7 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(rejection(stairs | {"stairs": False, "gradient": .12}, "wheelchair", {}), "steep gradient")
         self.assertEqual(rejection(stairs | {"stairs": False, "surface": "loose_gravel"}, "wheelchair", {}), "unsuitable surface")
         self.assertEqual(rejection(stairs | {"stairs": False, "obstacle": True}, None, {}), "closed")
-        self.assertEqual(rejection(GRAPH["escalator_ground"]["escalator_upper"], "elderly", {}), "visitor restriction")
+        self.assertEqual(rejection(GRAPH["escalator_ground"]["escalator_top"], "elderly", {}), "visitor restriction")
 
     def test_accessible_astar_matches_weighted_shortest_path(self):
         import networkx as nx
