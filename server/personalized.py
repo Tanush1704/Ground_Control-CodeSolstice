@@ -405,6 +405,52 @@ class PersonalRouter:
                 f"requires {metres(walking)} of walking without a scheduled rest{prior}. Your continuous limit is {metres(limit)}.")
         return None
 
+    def walking_diagnostics(self, start: str, end: str, previous: str | None, walked: float) -> list[Decision]:
+        """Explain a failed endurance check using profile-compatible paths and actual model lengths."""
+        limit = self.profile.endurance.max_distance
+        if limit is None:
+            return []
+        paths = self.best_paths(start, previous)
+        path = paths.get(end)
+        if not path:
+            return []
+        def distance(states):
+            return sum(walking_mm(building().graph[a[1]][b[1]]) for a, b in zip(states, states[1:])) / 1000
+
+        direct = distance(path)
+        reasons = [Decision("Walking without a rest", "walking_endurance",
+                            f"The shortest profile-compatible path covers {metres(direct)} of walking. "
+                            f"Lift travel uses none of the {metres(limit)} continuous walking budget.")]
+        if walked:
+            reasons.append(Decision("Walking already used", "walking_endurance",
+                                    f"{metres(walked)} since the last rest remains counted."))
+        reached = self.journey(start, previous, walked).destinations
+        rest_findings = 0
+        for node, site in sorted(building().rests.items(), key=lambda item: distance(paths.get(item[0], []))):
+            if rest_findings == 6:
+                break
+            approach = paths.get(node)
+            if not approach:
+                continue
+            arrival = reached.get(node)
+            heading = arrival.state[0] if arrival else approach[-1][0]
+            onward = self.best_paths(node, heading).get(end)
+            if not onward:
+                continue
+            feature = site["feature"]
+            label = building().features[feature]["label"]
+            rest_findings += 1
+            if reason := suitability(site, self.profile, self.changes, self.evidence):
+                reasons.append(Decision(label, "rest_unsuitable", reason, feature))
+            elif arrival is None:
+                reasons.append(Decision(label, "rest_unreachable", f"The shortest profile-compatible approach is "
+                                        f"{metres(distance(approach))} of walking. This seat cannot be reached within the current walking budget.", feature))
+            else:
+                reasons.append(Decision(label, "rest_stretch",
+                                        f"{metres(distance(approach))} of walking on the shortest approach. "
+                                        f"The shortest continuation from this arrival uses {metres(distance(onward))} of walking without another rest.", feature))
+        return reasons
+
     def decisions_on(self, path: list[str], previous: str | None = None) -> list[Decision]:
         reasons = []
         for a, b in zip(path, path[1:]):
@@ -433,7 +479,7 @@ class PersonalRouter:
             for site in building().rests.values():
                 if reason := suitability(site, self.profile, self.changes, self.evidence):
                     evidence_reason = self.fixture_evidence((site["feature"],))
-                    reasons.append(evidence_reason or Decision(building().features[site["feature"]]["label"], "rest_unsuitable", reason))
+                    reasons.append(evidence_reason or Decision(building().features[site["feature"]]["label"], "rest_unsuitable", reason, site["feature"]))
         return list(dict.fromkeys(reasons))
 
     def explanation(self, chosen: dict | None, conventional: dict | None, start: str,
