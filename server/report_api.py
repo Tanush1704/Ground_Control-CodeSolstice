@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
 from pydantic import AwareDatetime, BaseModel
 
-from .building_api import building_scope
+from .building_api import building_scope, require_shared_writes
 from .mall_graph import MALL_BUILDING, building, using_building
 from .report_evaluation import evaluate_reports
 from .report_store import SQLiteReportRepository
@@ -36,7 +36,7 @@ class ReportPage(BaseModel):
     next_before_id: int | None
 
 
-@router.post("", status_code=201, responses={200: {"model": ReportSubmission, "description": "Duplicate report"}})
+@router.post("", status_code=201, dependencies=[Depends(require_shared_writes)], responses={200: {"model": ReportSubmission, "description": "Duplicate report"}})
 def submit_report(payload: ReportInput, response: Response) -> ReportSubmission:
     if payload.observed_at > datetime.now(UTC):
         raise HTTPException(422, "Report observation time cannot be in the future")
