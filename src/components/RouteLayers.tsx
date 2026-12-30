@@ -10,6 +10,7 @@ import type { Metrics } from '../simulation/api'
 import { defaultFeatures, featureById, features, isMall, mall, nodes, positionOf, showsFloor, type SceneFloor, type Position, type Route } from '../simulation/mall'
 import { currentRest, legVector, motionFloor, motionPosition } from '../simulation/motion'
 import { profileById } from '../simulation/mobility'
+import { edgeFixtures, type Disruption } from '../simulation/resilience'
 import { useSimulator } from '../simulation/store'
 
 const profileIcons = { pedestrian: Footprints, elderly: PersonStanding, crutches: PersonStanding, scooter: Accessibility, wheelchair: Accessibility }
@@ -320,6 +321,25 @@ function AnalysisMarkers({ floor, metrics }: { floor: SceneFloor; metrics: Metri
   </>
 }
 
+function AffectedSegments({ disruption, floor }: { disruption: Disruption; floor: SceneFloor }) {
+  const links = disruption.affectedLink ? [disruption.affectedLink] : disruption.original.legs
+    .filter(leg => edgeFixtures(leg).some(id => disruption.features.includes(id)))
+    .map(leg => [leg.from, leg.to] as const)
+  return links.map(([from, to], i) => {
+    const aShown = showsFloor(floor, nodes[from].floor), bShown = showsFloor(floor, nodes[to].floor)
+    if (!aShown && !bShown) return null
+    const a = positionOf(from, floor, .27), b = positionOf(to, floor, .27)
+    const point = aShown ? a : b
+    return <group key={i}>
+      {aShown && bShown && <Line points={[a, b]} dashed dashSize={.22} gapSize={.18} color={palette.warningInk}
+        lineWidth={4} toneMapped={false} depthWrite={false} renderOrder={4} />}
+      <MapLabel position={[point[0], point[1] + .35, point[2]]} layer={28}>
+        <span className="map-tag barrier-tag"><TriangleAlert size={13} /> Affected segment</span>
+      </MapLabel>
+    </group>
+  })
+}
+
 export function RouteLayers({ personal, floor, navigation, metrics, first, showLabels, showRoutes }: { personal: boolean; floor: SceneFloor; navigation: boolean; metrics?: Metrics; first: boolean; showLabels: boolean; showRoutes: boolean }) {
   const { routes, disruption, preview } = useSimulator(useShallow(state => ({
     routes: state.routes, disruption: state.disruption, preview: state.preview,
@@ -328,7 +348,8 @@ export function RouteLayers({ personal, floor, navigation, metrics, first, showL
     <>
       {navigation && <>
         {!personal && showRoutes && showLabels && routes?.conventional && <Path route={routes.conventional} floor={floor} accessible={false} />}
-        {!personal && showRoutes && disruption && <Path route={disruption.original} floor={floor} accessible={false} variant="original" />}
+        {showLabels && showRoutes && disruption && <><Path route={disruption.original} floor={floor} accessible={false} variant="original" />
+          <AffectedSegments disruption={disruption} floor={floor} /></>}
         {!personal && showRoutes && showLabels && routes?.uncertain_alternative && <Path route={routes.uncertain_alternative} floor={floor} accessible={false} variant="uncertain" />}
         {showRoutes && routes?.accessible && <Path route={routes.accessible} floor={floor} accessible />}
         {showRoutes && routes?.recovery_prefix && <RecoveryPrefix floor={floor} prefix={routes.recovery_prefix} />}
