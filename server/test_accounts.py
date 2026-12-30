@@ -31,7 +31,7 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.buildings = Path(directory) / "buildings.sqlite3"
         self.reports = Path(directory) / "reports.sqlite3"
         self.enterContext(patch.dict(os.environ, {
-            "GROUNDCONTROL_ACCOUNT_DB": str(self.path), "GROUNDCONTROL_ACCOUNT_ORIGIN": "",
+            "GROUNDCONTROL_ACCOUNT_DB": str(self.path), "GROUNDCONTROL_ACCOUNT_ORIGIN": "", "GROUNDCONTROL_ACCOUNT_PROXY_ORIGIN": "",
             "GROUNDCONTROL_BUILDING_DB": str(self.buildings), "GROUNDCONTROL_REPORT_DB": str(self.reports),
         }))
         self.now = self.enterContext(patch("server.accounts.clock", return_value=1000))
@@ -83,6 +83,21 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(item["path"], "/")
         self.assertFalse(item["domain"])
         return f"{item.key}={item.value}", session, item
+
+    async def test_https_frontend_rewrite_keeps_origin_csrf_and_secure_cookie_checks(self):
+        frontend = "https://frontend.example.test"
+        upstream = "backend.example.test"
+        with patch.dict(os.environ, {"GROUNDCONTROL_ACCOUNT_ORIGIN": frontend,
+                                    "GROUNDCONTROL_ACCOUNT_PROXY_ORIGIN": f"https://{upstream}"}):
+            cookie, session, secure = await self.account(site=frontend, host=upstream)
+            self.assertEqual(secure.key, "__Host-groundcontrol-session")
+            self.assertTrue(secure["secure"])
+            self.assertEqual((await self.request("account/session", site=frontend, host=upstream, cookie=cookie))[0], 200)
+            self.assertEqual((await self.request("account/logout", "POST", site=frontend, host=upstream, cookie=cookie))[0], 403)
+            headers = dict(site=frontend, host=upstream, cookie=cookie, csrf=session["csrf_token"])
+            self.assertEqual((await self.request("account/logout", "POST", **(headers | {"origin": f"https://{upstream}"})))[0], 403)
+            self.assertEqual((await self.request("account/logout", "POST", **(headers | {"host": "other.example.test"})))[0], 403)
+            self.assertEqual((await self.request("account/logout", "POST", **headers))[0], 204)
 
     async def test_public_demo_disables_shared_writes_and_keeps_guest_simulation_available(self):
         from server.test_buildings import example
