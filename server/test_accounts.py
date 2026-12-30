@@ -84,6 +84,40 @@ class AccountTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(item["domain"])
         return f"{item.key}={item.value}", session, item
 
+    async def test_public_demo_disables_shared_writes_and_keeps_guest_simulation_available(self):
+        from server.test_buildings import example
+        from server.test_reports import input_report
+
+        self.enterContext(patch.dict(os.environ, {"GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY": "0"}))
+        document = example()
+        report = input_report().model_dump(mode="json")
+        guest = {"x-groundcontrol-mode": "judge"}
+        status, _, imported = await self.request("buildings", "POST", document, **guest)
+        self.assertEqual(status, 201)
+        path = f"buildings/{imported['id']}"
+        self.assertEqual((await self.request("reports", "POST", report, **guest))[0], 201)
+
+        with patch.dict(os.environ, {"GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY": "1"}):
+            cookie, _, _ = await self.account()
+            for headers in ({}, guest, {"cookie": cookie}):
+                with self.subTest(headers=headers):
+                    for target, method, data in (
+                        ("buildings", "POST", document),
+                        (path, "PUT", {"revision": 1, "document": document}),
+                        ("reports", "POST", report),
+                    ):
+                        code, _, result = await self.request(target, method, data, **headers)
+                        self.assertEqual(code, 403, result)
+                        self.assertIn("disabled in this public demo", result["detail"])
+            self.assertEqual((await self.request(path, **guest))[2]["revision"], 1)
+            self.assertEqual(len((await self.request("buildings", **guest))[2]), 3)
+            self.assertEqual(len((await self.request("reports", **guest))[2]["reports"]), 1)
+            self.assertEqual(len((await self.request("reports"))[2]["reports"]), 0)
+            scenario = {"start": "entrance", "end": "cinema", "profile": "wheelchair", "changes": {"west_lift": False}}
+            code, _, result = await self.request("routes", "POST", scenario, **guest)
+            self.assertEqual(code, 200, result)
+            self.assertIsNotNone(result["accessible"])
+
     async def test_session_rotation_logout_and_expiry(self):
         first, _, _ = await self.account()
         second, session, _ = await self.account({"email": "ALICE@EXAMPLE.TEST", "password": PASSWORD},
