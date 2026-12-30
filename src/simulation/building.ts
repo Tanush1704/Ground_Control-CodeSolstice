@@ -1,3 +1,4 @@
+import { isGuestSearch } from './guestMode'
 import type layout from '../../data/mall.json'
 import type { Observation } from './evidence'
 
@@ -26,14 +27,14 @@ export type BuildingRecord = {
   report_landmarks: Record<string, string[]>; warnings: string[]; document: BuildingDocument | null
 }
 
-export const judgeMode = typeof window !== 'undefined' &&
-  ['judge', 'demo'].includes(new URLSearchParams(window.location.search).get('mode') ?? '')
+export const guestMode = typeof window !== 'undefined' && isGuestSearch(window.location.search)
 
 export let activeBuilding: BuildingRecord | null = null
 export const apiOrigin = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 export const buildingId = () => activeBuilding?.id ?? 'mall'
 export const buildingHeaders = (): Record<string, string> => ({
-  ...(judgeMode ? { 'X-GroundControl-Mode': 'judge' } : {}),
+  // Keep the existing server report namespace for legacy and current guest links.
+  ...(guestMode ? { 'X-GroundControl-Mode': 'judge' } : {}),
   ...(activeBuilding ? { 'X-GroundControl-Building': activeBuilding.id } : {}),
   ...(activeBuilding?.revision != null ? { 'X-GroundControl-Building-Revision': String(activeBuilding.revision) } : {}),
 })
