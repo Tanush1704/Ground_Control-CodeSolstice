@@ -52,7 +52,7 @@ export function CommunityReports({ personal = false }: { personal?: boolean }) {
       <div className="panel-heading"><span className="section-icon"><MessageSquare size={17} /></span><h2 id="community-title" tabIndex={-1}>Community reports</h2></div>
       <button className="resilience-button" disabled={busy} onClick={() => void refresh()}>Refresh reports</button>
     </div>
-    <p>{personal ? 'Shared reports apply to this building. Source labels are self-reported.' : 'Demo reports persist for this building across Judge Mode sessions only.'}</p>
+    <p>{personal ? 'Shared reports apply to this building. Source labels are self-reported.' : 'Demo reports persist for this building across Guest Mode sessions only.'}</p>
     {!personal && <label className="scanner-check"><input type="checkbox" checked={enabled} disabled={checking}
       onChange={event => void toggle(event.target.checked)} /><span>Include community reports in navigation</span></label>}
     {enabled && !personal && <small>The simulation clock controls which saved reports navigation uses when local evidence is active.</small>}
