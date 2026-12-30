@@ -73,6 +73,8 @@ def route_pair(start: str, end: str, profile: RoutingProfile, changes: dict[str,
         reasons = planner.decisions_on(conventional["nodes"], previous) if conventional else []
         if endurance := planner.endurance_decision(conventional, walked):
             reasons.append(endurance)
+        if accessible is None:
+            reasons = planner.walking_diagnostics(start, end, previous, walked) + reasons
         reasons += planner.exclusions(start, previous, walked)
         return {
             "conventional": conventional, "accessible": accessible,
