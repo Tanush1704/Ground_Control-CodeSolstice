@@ -1,5 +1,6 @@
 """SQLite implementation of the private account repository."""
 
+import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager
@@ -8,7 +9,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from .accessibility import Mobility
+from .accessibility import Mobility, PRESETS
 
 class CustomMobility(Mobility):
     """A self-described profile with the existing pedestrian presentation preset."""
@@ -19,6 +20,40 @@ class CustomMobility(Mobility):
 
 AccountMobility = CustomMobility | Mobility
 ACCOUNT_MOBILITY = TypeAdapter(AccountMobility)
+
+class SavedMobilityProfile(BaseModel):
+    id: int
+    name: str
+    mobility: AccountMobility
+
+
+class ProfileCollection(BaseModel):
+    profiles: list[SavedMobilityProfile]
+    active_id: int | None
+
+
+PROFILE_NAME_LIMIT = 60
+STARTER_LABELS = (
+    ("wheelchair", "Manual wheelchair"),
+    ("powered", "Powered wheelchair"),
+    ("scooter", "Mobility scooter"),
+    ("crutches", "Crutch-assisted mobility"),
+    ("elderly", "Limited walking endurance"),
+)
+# Keep the starter aligned with the existing mall demonstration configuration.
+ENDURANCE_DEMO = json.loads(
+    (Path(__file__).resolve().parents[1] / "data" / "mall.json").read_text()
+)["enduranceDemo"]
+
+
+def starter_rows(account_id: int):
+    for preset, name in STARTER_LABELS:
+        mobility = PRESETS[preset]
+        if preset == ENDURANCE_DEMO["profile"]:
+            endurance = mobility.endurance.model_copy(update={"max_distance": ENDURANCE_DEMO["maxDistance"]})
+            mobility = Mobility.model_validate(mobility.model_dump() | {"endurance": endurance})
+        yield account_id, name, mobility.model_dump_json()
+
 
 class JourneySummary(BaseModel):
     building_id: str
@@ -61,7 +96,24 @@ MIGRATIONS = (
         )""",
         "CREATE INDEX recent_journeys ON journeys(account_id, id DESC)",
     ),
+    (
+        """CREATE TABLE mobility_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+            name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+            mobility TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0, 1))
+        )""",
+        "CREATE INDEX mobility_profiles_account ON mobility_profiles(account_id, id)",
+        "CREATE UNIQUE INDEX one_active_mobility_profile ON mobility_profiles(account_id) WHERE active = 1",
+        """INSERT INTO mobility_profiles(account_id, name, mobility, active)
+            SELECT account_id, 'Saved mobility profile', mobility, 1 FROM profiles ORDER BY account_id""",
+        "DROP TABLE profiles",
+    ),
 )
+
+MULTIPLE_PROFILES_VERSION = 4
+INSERT_PROFILE = "INSERT INTO mobility_profiles(account_id, name, mobility) VALUES (?, ?, ?)"
 
 
 class AccountStoreUnavailable(RuntimeError):
@@ -69,6 +121,10 @@ class AccountStoreUnavailable(RuntimeError):
 
 
 class DuplicateAccount(Exception):
+    pass
+
+
+class ProfileNotFound(Exception):
     pass
 
 
@@ -80,7 +136,14 @@ class AccountRepository(Protocol):
     def revoke(self, session: str) -> None: ...
     def profile(self, account_id: int) -> AccountMobility | None: ...
     def save_profile(self, account_id: int, profile: AccountMobility) -> None: ...
-    def delete_profile(self, account_id: int) -> None: ...
+    def clear_profile_data(self, account_id: int) -> None: ...
+    def profiles(self, account_id: int) -> ProfileCollection: ...
+    def create_profile(self, account_id: int, name: str, profile: AccountMobility) -> ProfileCollection: ...
+    def update_profile(self, account_id: int, profile_id: int, name: str | None,
+                       mobility: AccountMobility | None) -> ProfileCollection: ...
+    def duplicate_profile(self, account_id: int, profile_id: int) -> ProfileCollection: ...
+    def remove_profile(self, account_id: int, profile_id: int) -> ProfileCollection: ...
+    def activate_profile(self, account_id: int, profile_id: int) -> ProfileCollection: ...
     def journeys(self, account_id: int) -> list[JourneySummary]: ...
     def remember(self, account_id: int, journey: JourneySummary) -> None: ...
     def clear_journeys(self, account_id: int) -> None: ...
@@ -109,6 +172,13 @@ class SQLiteAccounts:
                     for index in range(version, len(MIGRATIONS)):
                         for statement in MIGRATIONS[index]:
                             db.execute(statement)
+                        if index + 1 == MULTIPLE_PROFILES_VERSION:
+                            accounts_without_profile = db.execute("""
+                                SELECT id FROM accounts
+                                WHERE NOT EXISTS (SELECT 1 FROM mobility_profiles WHERE account_id = accounts.id)
+                            """).fetchall()
+                            for (account_id,) in accounts_without_profile:
+                                db.executemany(INSERT_PROFILE, starter_rows(account_id))
                         db.execute(f"PRAGMA user_version = {index + 1}")
                     db.commit()
                 yield db
@@ -129,6 +199,7 @@ class SQLiteAccounts:
             if account.rowcount != 1:
                 raise DuplicateAccount
             account_id = account.lastrowid
+            db.executemany(INSERT_PROFILE, starter_rows(account_id))
             self.insert_session(db, account_id, session, expires, now, old)
             return account_id
 
@@ -150,19 +221,84 @@ class SQLiteAccounts:
         with self.connect() as db:
             db.execute("DELETE FROM sessions WHERE digest = ?", (session,))
 
+    @staticmethod
+    def collection(db, account_id: int) -> ProfileCollection:
+        rows = db.execute("""SELECT id, name, mobility, active FROM mobility_profiles
+            WHERE account_id = ? ORDER BY id""", (account_id,))
+        profiles = []
+        active_id = None
+        for profile_id, name, mobility, active in rows:
+            profiles.append(SavedMobilityProfile(id=profile_id, name=name, mobility=ACCOUNT_MOBILITY.validate_json(mobility)))
+            if active:
+                active_id = profile_id
+        return ProfileCollection(profiles=profiles, active_id=active_id)
+
+    def profiles(self, account_id):
+        with self.connect() as db:
+            return self.collection(db, account_id)
+
+    def create_profile(self, account_id, name, profile):
+        with self.connect() as db:
+            db.execute(INSERT_PROFILE, (account_id, name, profile.model_dump_json()))
+            return self.collection(db, account_id)
+
+    def update_profile(self, account_id, profile_id, name, mobility):
+        with self.connect() as db:
+            result = db.execute("""UPDATE mobility_profiles SET name = coalesce(?, name), mobility = coalesce(?, mobility)
+                WHERE account_id = ? AND id = ?""",
+                (name, mobility.model_dump_json() if mobility is not None else None, account_id, profile_id))
+            if result.rowcount != 1:
+                raise ProfileNotFound
+            return self.collection(db, account_id)
+
+    def duplicate_profile(self, account_id, profile_id):
+        with self.connect() as db:
+            suffix = " (copy)"
+            result = db.execute("""INSERT INTO mobility_profiles(account_id, name, mobility)
+                SELECT account_id, rtrim(substr(name, 1, ?)) || ?, mobility
+                FROM mobility_profiles WHERE account_id = ? AND id = ?""",
+                (PROFILE_NAME_LIMIT - len(suffix), suffix, account_id, profile_id))
+            if result.rowcount != 1:
+                raise ProfileNotFound
+            return self.collection(db, account_id)
+
+    def remove_profile(self, account_id, profile_id):
+        with self.connect() as db:
+            result = db.execute("DELETE FROM mobility_profiles WHERE account_id = ? AND id = ?",
+                                (account_id, profile_id))
+            if result.rowcount != 1:
+                raise ProfileNotFound
+            return self.collection(db, account_id)
+
+    def activate_profile(self, account_id, profile_id):
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE mobility_profiles SET active = 0 WHERE account_id = ? AND active = 1", (account_id,))
+            result = db.execute("UPDATE mobility_profiles SET active = 1 WHERE account_id = ? AND id = ?",
+                                (account_id, profile_id))
+            if result.rowcount != 1:
+                raise ProfileNotFound
+            return self.collection(db, account_id)
+
+    # Compatibility for the original single-profile account endpoints.
     def profile(self, account_id):
         with self.connect() as db:
-            row = db.execute("SELECT mobility FROM profiles WHERE account_id = ?", (account_id,)).fetchone()
+            row = db.execute("SELECT mobility FROM mobility_profiles WHERE account_id = ? AND active = 1",
+                             (account_id,)).fetchone()
             return ACCOUNT_MOBILITY.validate_json(row[0]) if row else None
 
     def save_profile(self, account_id, profile):
         with self.connect() as db:
-            db.execute("""INSERT INTO profiles VALUES (?, ?)
-                ON CONFLICT(account_id) DO UPDATE SET mobility = excluded.mobility""", (account_id, profile.model_dump_json()))
+            mobility = profile.model_dump_json()
+            result = db.execute("UPDATE mobility_profiles SET mobility = ? WHERE account_id = ? AND active = 1",
+                                (mobility, account_id))
+            if result.rowcount == 0:
+                db.execute("INSERT INTO mobility_profiles(account_id, name, mobility, active) VALUES (?, ?, ?, 1)",
+                           (account_id, "Saved mobility profile", mobility))
 
-    def delete_profile(self, account_id):
+    def clear_profile_data(self, account_id):
         with self.connect() as db:
-            db.execute("DELETE FROM profiles WHERE account_id = ?", (account_id,))
+            db.execute("DELETE FROM mobility_profiles WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM journeys WHERE account_id = ?", (account_id,))
 
     def journeys(self, account_id):
