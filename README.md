@@ -63,6 +63,10 @@ When a route changes, the overview shows the original path, affected segment and
 
 The building editor separates floor selection, reference scale and navigation measurements. Use the landmark selector and coordinate fields for keyboard editing. Scale calibration currently uses two points selected on the plan. The scanner separates recognition from confirmation and explains whether the report applies to the current journey or is saved for community use.
 
+## V6.1 CP-06 Preparation
+
+The [showcase setup guide](docs/SHOWCASE_DEPLOYMENT.md) covers same-origin HTTPS, private persistent storage and hosted verification. The showcase backend blocks shared building and report writes while allowing demonstration accounts to save profiles and journeys. Public deployment and hosted verification are pending.
+
 ## V6 · Privacy and production requirements
 
 Deleting one profile keeps the account’s journey history. Deleting the active profile ends the route plan and opens profile selection. If all profiles are gone, choose **Create a custom profile**. **Manage profiles → Clear mobility profiles and journey history** removes all saved mobility profiles and recent journeys after confirmation. Sign-in credentials and shared reports remain. Use **Clear history** to keep the profiles. Server sessions expire after seven days and expired rows are pruned on subsequent sign-ins. Throttling buckets are hashed and pruned on subsequent attempts after 15 minutes. Database backups need a separate expiry policy.
