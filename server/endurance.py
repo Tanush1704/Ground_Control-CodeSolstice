@@ -26,11 +26,17 @@ def suitability(site: dict, profile: Mobility, changes: dict[str, bool], evidenc
         return "is temporarily unavailable." if building().defaults[feature] else "is a proposed bench."
     if not feature_available(feature, changes, evidence):
         return f"has {evidence.state(feature).value} evidence."
+    if site.get("measurement") in {"estimated", "unknown"}:
+        return f"has {site['measurement']} seating measurements."
     endurance = profile.endurance
     if endurance.rest_requirement == "back_and_arms" and not (site.get("back") and site.get("armrests")):
         return "does not provide both a backrest and armrests."
-    if endurance.rest_requirement == "aid_space" and (site.get("aidSpace") or 0) < max(profile.hard.width, profile.hard.passage):
-        return "does not provide the required space beside the seat."
+    if endurance.rest_requirement == "aid_space":
+        aid_space = site.get("aidSpace")
+        if aid_space is None:
+            return "has no verified measurement for the space beside the seat."
+        if aid_space < max(profile.hard.width, profile.hard.passage):
+            return "does not provide the required space beside the seat."
     return None
 
 
