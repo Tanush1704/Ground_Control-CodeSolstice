@@ -1,8 +1,9 @@
 import { useLiveEvidence } from '../simulation/useLiveEvidence'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Camera, Clock, MapPin, Pause, Play, Settings2 } from 'lucide-react'
+import { Armchair, ArrowRight, Building2, Camera, CircleAlert, Compass, Flag, MapPin, Pause, Play, Settings2, ShieldCheck } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { buildingHeaders, buildingId, getBuildings, switchBuilding, type BuildingSummary } from '../simulation/building'
+import { hasCommunitySource } from '../simulation/community'
 import { floorName } from '../simulation/guidance'
 import { landmarkLabel, landmarks } from '../simulation/checkpoints'
 import { destinations, duration, featureById, mall, nodes, type CameraMode } from '../simulation/mall'
@@ -33,78 +34,125 @@ function PlaceSearch({ origin, value, change, disabled }: {
   const label = origin ? 'Starting point' : 'Destination'
   const list = origin ? 'origins' : 'destinations'
   const [filter, setFilter] = useState<string | null>(null)
-  const [cursor, setCursor] = useState(0)
+  const [cursor, setCursor] = useState(-1)
   const results = choices.filter(node => place(node.id).toLowerCase().includes((filter ?? '').trim().toLowerCase()))
+  const Icon = origin ? MapPin : Flag
+  function open() {
+    setFilter('')
+    setCursor(-1)
+  }
   function choose(id: string) {
     change(id)
     setFilter(null)
   }
   return <div className="place-search">
-    <label htmlFor={list + '-search'}>{label}</label>
-    <input id={list + '-search'} type="search" role="combobox" aria-autocomplete="list" autoComplete="off"
-      aria-expanded={filter !== null} aria-controls={list} disabled={disabled} placeholder={'Search ' + label.toLowerCase()}
-      aria-activedescendant={filter !== null && results[cursor] ? list + '-' + results[cursor].id : undefined}
-      value={filter ?? place(value)}
-      onFocus={() => { setFilter(''); setCursor(0) }} onClick={() => { if (filter === null) { setFilter(''); setCursor(0) } }}
-      onChange={event => { setFilter(event.target.value); setCursor(0) }}
-      onBlur={() => setFilter(null)}
-      onKeyDown={event => {
-        if (event.key === 'Escape') { setFilter(null); return }
-        if (event.key === 'Enter' && filter !== null && results[cursor]) {
-          event.preventDefault()
-          choose(results[cursor].id)
-        }
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          if (filter === null) setFilter('')
-          const index = Math.max(0, Math.min(results.length - 1, cursor + (event.key === 'ArrowDown' ? 1 : -1)))
-          setCursor(index)
-          document.getElementById(list + '-' + results[index]?.id)?.scrollIntoView({ block: 'nearest' })
-        }
-      }} />
+    <span className={'place-icon ' + (origin ? 'start-icon' : 'end-icon')}><Icon size={17} aria-hidden="true" /></span>
+    <div className="place-field">
+      <label htmlFor={list + '-search'}>{label}</label>
+      <input id={list + '-search'} type="search" role="combobox" aria-autocomplete="list" autoComplete="off"
+        aria-expanded={filter !== null} aria-controls={list} disabled={disabled} placeholder="Search a place or floor"
+        aria-activedescendant={filter !== null && results[cursor] ? list + '-' + results[cursor].id : undefined}
+        value={filter ?? place(value)}
+        onFocus={open} onClick={() => { if (filter === null) open() }}
+        onChange={event => { setFilter(event.target.value); setCursor(-1) }}
+        onBlur={() => setFilter(null)}
+        onKeyDown={event => {
+          if (event.key === 'Escape') { setFilter(null); return }
+          if (event.key === 'Enter' && filter !== null && results[Math.max(0, cursor)]) {
+            event.preventDefault()
+            choose(results[Math.max(0, cursor)].id)
+          }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            if (filter === null) setFilter('')
+            const count = filter === null ? choices.length : results.length
+            const index = cursor < 0 || filter === null ? (event.key === 'ArrowUp' ? count - 1 : 0)
+              : Math.max(0, Math.min(count - 1, cursor + (event.key === 'ArrowDown' ? 1 : -1)))
+            setCursor(index)
+            requestAnimationFrame(() => document.getElementById(list + '-' + (filter === null ? choices : results)[index]?.id)
+              ?.scrollIntoView({ block: 'nearest' }))
+          }
+        }} />
+    </div>
     <ul id={list} role="listbox" aria-label={label + ' choices'} hidden={filter === null}>
       {results.map((node, index) => <li key={node.id} id={list + '-' + node.id} role="option" aria-selected={cursor === index}
-        onPointerDown={event => event.preventDefault()} onClick={() => choose(node.id)}>{place(node.id)}</li>)}
-      {!results.length && <li role="presentation"><span role="status">No matching places</span></li>}
+        onPointerDown={event => event.preventDefault()} onClick={() => choose(node.id)}>
+        <strong>{node.label ?? landmarkLabel(node.id)}</strong><small>{floorName(node.floor)}</small>
+      </li>)}
+      {!results.length && <li role="presentation"><span role="status">No matching places. Try a floor name.</span></li>}
     </ul>
   </div>
 }
 
+function WalkingCapacity() {
+  const { limit, remaining } = useSimulator(useShallow(state => {
+    const limit = state.mobility.endurance.max_distance
+    return { limit, remaining: limit === null ? 0 : Math.max(0, Math.floor((limit - (state.motion.walked ?? 0)) * 10)) / 10 }
+  }))
+  if (limit === null) return null
+  return <div className="walking-capacity">
+    <span><Armchair size={15} aria-hidden="true" /> Walking before a rest</span>
+    <meter min={0} max={limit} value={remaining} aria-label="Remaining continuous walking capacity" />
+    <span><strong>{remaining.toFixed(1)} m</strong> remaining of {limit} m</span>
+  </div>
+}
+
 function RouteSummary() {
-  const { routes, notice, error, retry, loading, approachDistance, approachSeconds, communityError, index, offset } =
+  const { routes, notice, error, retry, loading, approachDistance, approachSeconds, communityError, index, offset, restIndex, restDetour, hard, community } =
     useSimulator(useShallow(state => ({
-      routes: state.routes, notice: state.notice, error: state.error, retry: state.retry, loading: state.loading,
+      routes: state.routes, notice: state.notice ?? state.recoveryMessage, error: state.error, retry: state.retry, loading: state.loading,
       approachDistance: state.approachDistance, approachSeconds: state.approachSeconds, communityError: state.communityError,
-      index: state.motion.index, offset: state.assessmentOffset,
+      index: state.motion.index, offset: state.assessmentOffset, restIndex: state.motion.restIndex ?? 0, restDetour: Boolean(state.recoveryRest),
+      hard: state.mobility.hard,
+      community: Object.keys(state.routes?.accessible?.evidence?.features ?? {})
+        .some(id => hasCommunitySource(state.activeEvidenceSnapshot, id)),
     })))
   const route = routes?.accessible
   const backups = routes?.resilience?.failures.filter(item => item.last_use + offset >= index)
+  const rests = route?.rests?.slice(restIndex) ?? []
   return <div className="trip-summary">
-    {communityError && <p role="alert">Report refresh failed. Conditions may have changed.</p>}
+    {communityError && <p role="alert">Reports could not refresh. Conditions may have changed.</p>}
     {error ? <p role="alert">{notice && <>{notice} </>}{error} <button className="resilience-button" onClick={retry}>Retry</button></p>
-      : loading ? <p role="status">Checking your route…</p>
+      : loading ? <p className="trip-status" role="status">Checking your route…</p>
       : route ? <>
-        <strong><Clock size={17} /> {duration((route.duration_seconds ?? 0) + approachSeconds)} · {(route.distance + approachDistance).toFixed(1)} m</strong>
-        {route.rests?.map(rest => <p key={rest.index}>Rest at {featureById[rest.feature].label} for {duration(rest.seconds)}.</p>)}
-        <p role="status">{notice || routes.explanation}</p>
-        {!!backups?.length && <details>
-          <summary>Route details and backups</summary>
-          <p>{routes.resilience?.rationale}</p>
-          {backups.map(item => {
-            const check = item.checks.find(check => check.index + offset >= index)
-            const alternatives = check?.recovery_features.filter(id => id !== item.id && ['elevator', 'rest', 'ramp'].includes(featureById[id]?.type))
-            return <p key={item.id}><b>{item.label}</b> · {item.single_point ? 'No backup at some points.' : 'Backup available.'}
-              {check?.reason || alternatives?.length ? ' ' + (check?.reason || 'Alternative via ' + alternatives?.map(id => featureById[id].label).join(', ')) : ''}</p>
-          })}
-        </details>}
+        <h3>{restDetour ? 'Route to a rest stop' : 'Recommended route'}</h3>
+        <dl className="trip-metrics">
+          <div><dt>Planned distance</dt><dd>{(route.distance + approachDistance).toFixed(1)} <span>m</span></dd></div>
+          <div><dt>Estimated time</dt><dd>{route.duration_seconds === undefined ? '—' : duration(route.duration_seconds + approachSeconds)}</dd></div>
+        </dl>
+        <p className="route-confidence"><ShieldCheck size={16} aria-hidden="true" /> <span>Fits this profile in the model</span></p>
+        <p className="route-evidence-note">{community ? 'Includes community observations.' : route.evidence?.status === 'verified'
+          ? 'Uses current evidence for monitored features.' : 'Based on building model data.'}</p>
+        <p className="trip-status" role="status">{notice || routes.explanation}</p>
+        {!!rests.length && <ul className="trip-rests" aria-label="Planned rest stops">
+          {rests.map(rest => <li key={rest.index}><Armchair size={15} aria-hidden="true" /> <span>{featureById[rest.feature].label} · {duration(rest.seconds)} rest</span></li>)}
+        </ul>}
       </> : <div role="alert">
         <strong>No verified route found</strong>
         <p>{notice || routes?.explanation || 'Pause somewhere safe. Confirm your landmark or ask someone nearby for assistance.'}</p>
         {routes?.uncertain_alternative && <p>An alternative depends on uncertain conditions. Guidance is paused.</p>}
       </div>}
-    {!!routes?.exclusions?.length && <details><summary>What limits this route?</summary>
-      {routes.exclusions.map((item, i) => <p key={i}><b>{item.name}</b> {item.detail}</p>)}
-    </details>}
+    <WalkingCapacity />
+    <details className="trip-details">
+      <summary>Requirements, exclusions and backups</summary>
+      <dl className="trip-requirements">
+        <div><dt>Minimum passage</dt><dd>{Math.max(hard.width, hard.passage)} m</dd></div>
+        <div><dt>Configured turning space</dt><dd>{hard.turning} m</dd></div>
+        <div><dt>Maximum ramp slope</dt><dd>{hard.slope}%</dd></div>
+        <div><dt>Maximum step height</dt><dd>{(hard.step * 100).toLocaleString(undefined, { maximumFractionDigits: 3 })} cm</dd></div>
+        <div><dt>Stairs</dt><dd>{hard.stairs ? 'Allowed' : 'Excluded'}</dd></div>
+      </dl>
+      {!!routes?.exclusions?.length && <><h4>Why other paths were excluded</h4>
+        <ul>{routes.exclusions.map((item, i) => <li key={i}><b>{item.name}</b> {item.detail}</li>)}</ul></>}
+      {!!backups?.length && <><h4>Backups along your route</h4>
+        {backups.map(item => {
+          const check = item.checks.find(check => check.index + offset >= index)
+          const alternatives = check?.recovery_features.filter(id => id !== item.id && ['elevator', 'rest', 'ramp'].includes(featureById[id]?.type))
+          return <p key={item.id}><b>{item.label}</b> · {item.single_point ? 'No backup at some points.' : 'Backup available.'}
+            {check?.reason || alternatives?.length ? ' ' + (check?.reason || 'Alternative via ' + alternatives?.map(id => featureById[id].label).join(', ')) : ''}</p>
+        })}
+      </>}
+    </details>
   </div>
 }
 
@@ -209,7 +257,7 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
   function navigate() {
     if (status === 'ready') {
       setCamera('first')
-      document.querySelector<HTMLElement>('.visitor .stage')?.focus()
+      document.getElementById('journey-location')?.focus()
       void history('POST', { start, end })
     }
     play()
@@ -217,7 +265,7 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
 
   return <main className="workspace visitor">
     <div className="intro">
-      <div><span className="mode-label">User Mode</span><h1>Welcome, {session.email.split('@')[0]}</h1></div>
+      <div><span className="mode-label">User Mode · Simulated navigation</span><h1>Plan your journey</h1></div>
       <div className="active-profile-control">
         <label>Active mobility profile
           <select ref={switcher} value={profile.id} disabled={profileBusy || Boolean(switchTo)}
@@ -239,8 +287,9 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
       </div>
     </section>}
     <div className="visitor-layout">
-      <section aria-label="Plan a journey" className="panel trip-planner">
-        <label>Building<select aria-label="Building" disabled={travelling} value={buildingId()} onChange={event => switchBuilding(event.target.value)}>
+      <section id="journey-planner" tabIndex={-1} aria-label="Plan a journey" className="panel trip-planner">
+        <div className="trip-plan-heading"><h2>Your trip</h2><a href="#journey-location"><Compass size={16} aria-hidden="true" /> View map</a></div>
+        <label className="trip-building"><span><Building2 size={15} aria-hidden="true" /> Building</span><select aria-label="Building" disabled={travelling} value={buildingId()} onChange={event => switchBuilding(event.target.value)}>
           {(catalog.length ? catalog : [{ id: buildingId(), name: mall.name }]).map(site => <option value={site.id} key={site.id}>{site.name}</option>)}
         </select></label>
         {catalogError && <p role="alert">Other buildings could not be loaded. Reload to try again.</p>}
@@ -255,13 +304,13 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
           setCamera('overview')
           select({ start, end })
         }}>New journey</button>}
-        <p className="trip-note">Simulated movement in a building model. Confirm landmarks as you go.</p>
+        <p className="trip-note"><CircleAlert size={15} aria-hidden="true" /> Confirm a visible landmark before correcting your position.</p>
       </section>
       <div className="viewport-column">
         <Suspense fallback={<p role="status">Opening map…</p>}>
           <Viewport personal navigation cameraMode={camera} setCameraMode={setCamera} demoRevision={0} heatmap={false} setHeatmap={() => {}} />
         </Suspense>
-        <div className="trip-tools">
+        <div className="trip-tools"><a className="resilience-button trip-plan-link" href="#journey-planner"><MapPin size={16} aria-hidden="true" /> Trip controls</a>
           <button className="resilience-button" ref={scanButton} onClick={() => { pause(); setScanner(true) }}><Camera size={18} /> Scan an obstacle</button>
           <button className="resilience-button" onClick={() => {
             pause()
@@ -277,6 +326,7 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
       <section className="recent-trips" aria-label="Recent journeys">
         <h2>Recent journeys</h2>
         {historyError && <p role="alert">{historyError} <button onClick={() => void history('GET')}>Retry</button></p>}
+        {writing && <p role="status">Updating recent journeys…</p>}
         {!recent.length && !writing && !historyError && <p>Your last eight journeys will appear here.</p>}
         {recent.map(row => <div key={[row.building_id, row.start, row.end].join(':')}>
           <span><MapPin size={15} /> {row.building_name}</span>
