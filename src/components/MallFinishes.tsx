@@ -1,3 +1,4 @@
+import { storefrontSignHeight } from '../simulation/geometry'
 import { useEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
@@ -94,12 +95,12 @@ export function MallSigns({ level }: { level: number }) {
       const margin = room.width / 2 - width / 2 - .1
       const x = Math.max(room.x - margin, Math.min(room.x + margin, room.door))
       return <Sign key={room.id} label={storefronts[room.id]} width={width - .08}
-        facing={facing} at={[x, 1.94 + (nodes[room.id]?.elevation ?? 0), room.z + (room.depth / 2 + .073) * facing]}
+        facing={facing} at={[x, storefrontSignHeight + (nodes[room.id]?.elevation ?? 0), room.z + (room.depth / 2 + .073) * facing]}
         accent={room.id === 'washroom' || room.id === 'lounge' ? palette.lime : palette.lavender} />
     })}
     {level === 0 && <Sign label="Grandview Mall" width={3.7} at={[-5, 2.09, 10.094]} accent={palette.lime} />}
     {lifts.map(([id, lift]) => <Sign key={id} label={(id === 'west_lift' ? 'West lift' : 'East lift') + ' · ' + lift.clearWidth.toFixed(2) + ' m'}
       width={lift.cabinWidth} height={.18} at={[lift.x, 2.09, lift.front + .084]} />)}
-    <Sign label={level ? 'Emergency exit' : 'East exit'} width={1.65} at={[15.353, 1.96, -1]} rotation={-Math.PI / 2} accent={palette.lime} />
+    <Sign label={level ? 'Emergency exit' : 'East exit'} width={1.65} at={[15.353, 2.24, -1]} rotation={-Math.PI / 2} accent={palette.lime} />
   </>
 }
