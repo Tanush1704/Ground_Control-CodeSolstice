@@ -40,9 +40,16 @@ export function ProfileChooser({ profiles, busy, select, create }: {
           </button>
         </li>
       })}
+      <li>
+        <button className="profile-card custom-profile-card" aria-label="Create a custom profile" disabled={busy} onClick={create}>
+          <span className="profile-card-icon"><Plus size={21} aria-hidden="true" /></span>
+          <strong>Create a custom profile</strong>
+          <span className="profile-card-description">Set your own dimensions, pace and rest requirements.</span>
+        </button>
+      </li>
     </ul>}
-    <button className="demo-button create-profile" disabled={busy} onClick={create}>
+    {!profiles.length && <button className="demo-button create-profile" disabled={busy} onClick={create}>
       <Plus size={17} aria-hidden="true" /> Create a custom profile
-    </button>
+    </button>}
   </main>
 }
