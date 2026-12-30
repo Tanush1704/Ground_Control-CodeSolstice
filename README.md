@@ -2,6 +2,8 @@
 
 **Navigation that adapts to you**
 
+[Open GroundControl](https://groundcontrol-v61.vercel.app/) · [Try Guest Mode](https://groundcontrol-v61.vercel.app/?mode=guest) · [Check API health](https://groundcontrol-v61.vercel.app/api/health)
+
 GroundControl plans indoor journeys around the visitor’s equipment, turning space, rest needs and current infrastructure evidence. User Mode applies a saved profile. Guest Mode lets guests compare routes, simulate failures and explore building models. Both modes share one navigation engine.
 
 Start with [local setup](#run-locally). This repository contains the public V6.1 source export. The two included buildings, visitor movement, checkpoint positions and evaluation scenarios are synthetic. Imported measurements come from the document author. A feasible simulated route does not certify an accessible building.
@@ -30,8 +32,8 @@ Open [the V6 preview](http://127.0.0.1:5179/). Use the same hostname on subseque
 - Private accounts, sessions, mobility profiles and throttling records use `.groundcontrol/accounts.sqlite3`. Set `GROUNDCONTROL_ACCOUNT_DB` to choose a dedicated file on a private persistent volume. Keep it separate from the building and report databases. The account repository uses transactional SQLite schema revisions via `PRAGMA user_version`. V6.1 schema version 4 migrates saved profiles as active and preserves journey history. New accounts get five separate starters in the registration transaction. Signing in again does not recreate removed starters. Back up the account database before upgrades and restrict access to backups.
 - Passwords use Argon2id. The server retains a digest of each session token. The browser uses an HttpOnly, SameSite=Lax cookie and keeps its session-specific CSRF token in memory. Account writes require the exact application origin and a custom request header. Profile writes and logout additionally require the CSRF token. The profile editor also sends this token on reads to reject stale tabs after a session change. Registration and login have per-address and per-email attempt limits.
 - The authenticated `/api/account/profiles` endpoints manage the signed-in account’s profile collection and active selection. Account profile data and public simulator settings are isolated. User Mode submits the active functional parameters to the routing engine, and the public simulator uses its own trip settings.
-- Local authentication works on HTTP loopback. For future HTTPS hosting, serve `/api/account/*` through the same HTTPS origin as the frontend, set `GROUNDCONTROL_ACCOUNT_ORIGIN` to that exact origin, and configure the trusted reverse proxy to preserve the public host and communicate the original HTTPS scheme. Secure cookies are enabled for HTTPS. The V5 split-origin deployment should keep serving its existing app.
-- Email verification, password reset and account deletion UI remain pending. Public community reports and shared building data retain their existing V5 behavior.
+- Local authentication works on HTTP loopback. For HTTPS hosting, serve `/api/account/*` through the same HTTPS origin as the frontend, set `GROUNDCONTROL_ACCOUNT_ORIGIN` to that exact origin, and configure the trusted reverse proxy to preserve the public host and communicate the original HTTPS scheme. Secure cookies are enabled for HTTPS. The V5 split-origin deployment should keep serving its existing app.
+- Email verification, password reset and account deletion UI remain pending. The showcase blocks shared writes. Local installations can enable them.
 
 ## V6 · User Mode
 
@@ -63,9 +65,11 @@ When a route changes, the overview shows the original path, affected segment and
 
 The building editor separates floor selection, reference scale and navigation measurements. Use the landmark selector and coordinate fields for keyboard editing. Scale calibration currently uses two points selected on the plan. The scanner separates recognition from confirmation and explains whether the report applies to the current journey or is saved for community use.
 
-## V6.1 CP-06 Preparation
+## V6.1 CP-06 · Hosted showcase
 
-The [showcase setup guide](docs/SHOWCASE_DEPLOYMENT.md) covers same-origin HTTPS, private persistent storage and hosted verification. The showcase backend blocks shared building and report writes while allowing demonstration accounts to save profiles and journeys. Public deployment and hosted verification are pending.
+Use **Continue as guest** to explore without an account. Use a demonstration account to try the five starter profiles and saved journeys. Avoid real personal or medical information.
+
+The hosted app allows simulated disruptions and rerouting. It blocks shared building imports, saved building edits and persistent community reports. To test those writes, use an isolated [local installation](#run-locally). See the [showcase guide](docs/SHOWCASE_DEPLOYMENT.md) for hosting requirements and limits.
 
 ## V6 · Privacy and production requirements
 
@@ -77,7 +81,7 @@ Keep `GROUNDCONTROL_ACCOUNT_DB`, `GROUNDCONTROL_BUILDING_DB` and `GROUNDCONTROL_
 
 For a public showcase, set `GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY=1` on the API. Building imports, saved edits and report submissions return HTTP 403 in all modes. The building catalog, report reading, routing, local scanner and session-local disruption demos remain available. To demonstrate shared report submission or save an imported floor plan, use an isolated local instance with the flag unset. Use fresh showcase databases and publish only synthetic or approved building documents and reports. This flag protects shared writes. It leaves account registration, shared reads, moderation and request-rate controls to the existing application and hosting configuration.
 
-This is a local demonstration. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. Enabling public shared writes requires ownership-based authorization, abuse prevention, moderation and retention rules. The Guest Mode report header selects a simulation namespace and grants no permissions. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
+This is a demonstration with synthetic buildings. Verification of email ownership, password recovery and deletion of the login account are absent. Address impersonation, lockout and erasure requirements before accepting real accounts. Enabling public shared writes requires ownership-based authorization, abuse prevention, moderation and retention rules. The Guest Mode report header selects a simulation namespace and grants no permissions. Public routing receives functional measurements without identity. Sign out before handing a shared browser to someone else.
 
 ## Local V6 release and roadmap
 
@@ -101,7 +105,7 @@ The [Northbridge JSON fixture](data/academic.json) provides a reusable synthetic
 
 The version 1 document uses metres, zero-based consecutive floor IDs, a shared floor height, and plan coordinates centred in each floor footprint. Connections are undirected. Room footprints are optional rectangles. Reference plans are optional embedded PNG or JPEG images. JSON can also carry initial time-bounded fixture observations. The editor saves revisions and supports saving a separate copy. An old browser session must reload after another session saves a newer revision. Each building has separate evidence and persistent report storage. The old Grandview report database remains in its original location.
 
-The generic 3D view is a schematic generated from floor slabs, room footprints and paths. It does not reconstruct walls or infer measurements from images. Measured status records the author’s declaration. Accessibility conclusions depend on the quality of the supplied survey and evidence. The prototype uses a single local server, with no authenticated survey provenance or hosted multi-user deployment. OpenCV-assisted extraction is deferred.
+The generic 3D view is a schematic generated from floor slabs, room footprints and paths. It does not reconstruct walls or infer measurements from images. Measured status records the author’s declaration. Accessibility conclusions depend on the quality of the supplied survey and evidence. The hosted showcase has one backend worker and no authenticated survey provenance. OpenCV-assisted extraction is deferred.
 
 ## V4.2 community reporting
 
