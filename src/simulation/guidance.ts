@@ -3,7 +3,9 @@ import { duration, featureById, features, lifts, mall, nodes, ramps, type Leg } 
 import { currentRest, exitNode, nextRest, legDistance, legVector, type Motion } from './motion'
 
 export type Instruction = { icon: 'ahead' | 'left' | 'right' | 'turn' | 'lift' | 'flag' | 'warning' | 'rest'; text: string; detail: string }
-export const floorName = (level: number) => mall.floors.find(floor => floor.id === level)?.label ?? 'Mall'
+export function floorName(level: number, floors: readonly { id: number; label: string }[] = mall.floors) {
+  return floors.find(floor => floor.id === level)?.label ?? `Floor ${level}`
+}
 
 export function nextInstruction(motion: Motion, end: string): Instruction {
   const leg = motion.legs[motion.index]
