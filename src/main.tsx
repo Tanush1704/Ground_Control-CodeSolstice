@@ -1,3 +1,4 @@
+import { useLiveEvidence } from './simulation/useLiveEvidence'
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Box, ChartNoAxesCombined, CircleHelp, Compass, FlaskConical, Layers3, Play, Route } from 'lucide-react'
@@ -47,16 +48,7 @@ function GuestMode() {
   useEffect(reset, [reset])
   useEffect(() => { document.title = "GroundControl | Guest Mode · " + mall.name }, [])
 
-  useEffect(() => {
-    const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
-    poll()
-    const timer = window.setInterval(poll, 30_000)
-    document.addEventListener('visibilitychange', poll)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', poll)
-    }
-  }, [])
+  useLiveEvidence()
 
   function loadPreset() {
     setScanner(null)
@@ -279,7 +271,7 @@ function GuestMode() {
         {mode === 'benchmark' ? <Benchmark initialView={benchmarkView} onBack={() => setMode('navigation')} /> : <div className="simulation-layout">
           {navigation ? <Planner compare={compare} toggleCompare={toggleComparison} loadEndurance={loadEndurance} loadResilience={loadResilience} loadEvidence={loadEvidence} loadCheckpoints={loadCheckpoints} loadScanner={loadScanner} /> : <div className="analysis-column"><AnalysisSummary {...analysis} /><Dependencies {...analysis} /></div>}
           <div className="viewport-column">
-            <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading mall model…</div>}>
+            <Suspense fallback={<div className="stage loading-scene" role="status"><Box size={22} /> Loading building model…</div>}>
               <Viewport navigation={navigation} cameraMode={cameraMode} setCameraMode={setCameraMode} heatmap={heatmap} setHeatmap={setHeatmap} demoRevision={demoRevision} metrics={navigation || analysis.error ? undefined : analysis.result?.current} />
             </Suspense>
             <InfrastructureControls />
