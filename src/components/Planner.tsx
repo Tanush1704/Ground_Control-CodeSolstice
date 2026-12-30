@@ -1,5 +1,5 @@
 import {
-  Armchair, Camera, ScanLine, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Flag, GitCompareArrows, MapPin, Pause,
+  Armchair, Camera, ScanLine, ArrowDownRight, ArrowRight, ChevronDown, CircleAlert, Compass, Flag, GitCompareArrows, MapPin, Pause,
   Play, RotateCcw, Route as RouteIcon, ShieldCheck, Timer, MessageSquare,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -67,23 +67,7 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         <button className="compare-toggle" aria-expanded={compare} aria-controls="profile-comparison-slot" onClick={toggleCompare}>
           <GitCompareArrows size={15} /> Compare profiles <ChevronDown size={14} />
         </button>
-        <div id="demo-library" tabIndex={-1} className="demo-library" role="group" aria-label="Guided demonstrations">
-        <h3>Guided demonstrations</h3>
-        {isMall && <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>}
-        {isMall && <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>}
-        {isMall && <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>}
-        {isMall && <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>}
-        <button className="endurance-demo" onClick={() => loadScanner(false)}><Camera size={15} /> Accessibility scanner <ArrowRight size={14} /></button>
-        {isMall && <button className="endurance-demo" onClick={() => loadScanner(true)}><ScanLine size={15} /> See it. Report it. Reroute. <ArrowRight size={14} /></button>}
-        {isMall && <button className="endurance-demo" onClick={() => {
-          const guide = document.querySelector<HTMLDetailsElement>('#report-walkthrough')
-          if (guide) {
-            guide.open = true
-            guide.querySelector('summary')?.focus()
-            guide.scrollIntoView({ block: 'center' })
-          }
-        }}><MessageSquare size={15} /> A report changes the next trip <ArrowRight size={14} /></button>}
-        </div>
+
       </section>
       <section className="planner-compare" aria-busy={loading}>
         <div className="comparison-heading">
@@ -92,12 +76,12 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
         </div>
         <div className="route-choice conventional">
           <span className="route-swatch" />
-          <div><b>Conventional</b><span>Shortest path</span></div>
+          <div><b>Conventional</b><span>Shortest path without profile constraints</span></div>
           <strong>{loading ? '…' : routes?.conventional ? metres(routes.conventional.distance + approachDistance) : '—'}</strong>
         </div>
         <div className={'route-choice accessible' + (routeBlocked ? ' unavailable' : '')}>
           <span className="route-swatch" />
-          <div><b>{recoveryRest ? 'Rest detour' : 'Accessible'}</b><span>{routeBlocked ? '' : recoveryRest ? 'Verified path to seat' : useSavedReports ? 'Profile-checked path' : 'Verified path'}</span></div>
+          <div><b>{recoveryRest ? 'Rest detour' : 'Accessible'}</b><span>{routeBlocked ? '' : recoveryRest ? 'Profile-checked path to seat' : 'Profile-checked path'}</span></div>
           <strong>{loading ? '…' : routes?.accessible ? metres(routes.accessible.distance + approachDistance) : routes ? 'No accessible route available' : '—'}</strong>
         </div>
         {!useSavedReports && routes?.accessible?.evidence?.status === 'verified' && <div className="planner-evidence"><EvidenceBadge state="verified" /> Monitored infrastructure</div>}
@@ -139,6 +123,27 @@ export function Planner({ compare, toggleCompare, loadEndurance, loadResilience,
             {[.5, 1, 2, 4].map(value => <button key={value} aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}
           </div>
         </div>
+      </section>
+      <section className="planner-tools" aria-label="Simulator tools">
+        <button className="endurance-demo" onClick={() => loadScanner(false)}><Camera size={15} /> Accessibility scanner <ArrowRight size={14} /></button>
+        <details id="demo-library" tabIndex={-1} className="demo-library mobility-disclosure">
+          <summary><Compass size={16} aria-hidden="true" /> Guided demos <ChevronDown size={15} aria-hidden="true" /></summary>
+          <div className="demo-options">
+        {isMall && <button className="endurance-demo" onClick={loadEndurance}><Armchair size={15} /> Try walking endurance <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadResilience}><ShieldCheck size={15} /> What if something goes wrong? <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadEvidence}><ShieldCheck size={15} /> Can you trust this route? <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={loadCheckpoints}><MapPin size={15} /> What if I get lost? <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={() => loadScanner(true)}><ScanLine size={15} /> See it. Report it. Reroute. <ArrowRight size={14} /></button>}
+        {isMall && <button className="endurance-demo" onClick={() => {
+          const guide = document.querySelector<HTMLDetailsElement>('#report-walkthrough')
+          if (guide) {
+            guide.open = true
+            guide.querySelector('summary')?.focus()
+            guide.scrollIntoView({ block: 'center' })
+          }
+        }}><MessageSquare size={15} /> A report changes the next trip <ArrowRight size={14} /></button>}
+          </div>
+        </details>
       </section>
     </aside>
   )
