@@ -133,7 +133,7 @@ def validate_scenario(scenario: Scenario, *nodes: str) -> None:
 def resolve_simulation(data: SimulationEvidence | None, *, use_saved_reports: bool = False) -> EvidenceSnapshot | None:
     if data is not None:
         if data.monitored - building().features.keys() or any(report.feature_id not in data.monitored for report in data.observations):
-            raise HTTPException(status_code=422, detail="Evidence must reference monitored mall features")
+            raise HTTPException(status_code=422, detail="Evidence must reference monitored features in the selected building")
         for report in data.observations:
             if report.scanner and report.feature_id not in building().report_landmarks.get(report.scanner.landmark_id, []):
                 raise HTTPException(422, "A scanner report must match its confirmed infrastructure landmark")
