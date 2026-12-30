@@ -51,8 +51,6 @@ def record(id_: str):
 @router.get("")
 def catalog():
     rows = [{"id": "mall", "name": MALL_BUILDING.layout["name"], "editable": False}]
-    rows.extend({"id": key, "name": item[0].name, "editable": False}
-                for key in BUILTINS if (item := builtin(key)))
     with closing(database()) as db:
         rows.extend({"id": row[0], "name": row[1], "editable": True}
                     for row in db.execute("SELECT id, name FROM buildings ORDER BY name, id"))
@@ -78,9 +76,18 @@ def require_shared_writes():
 def import_building(document: BuildingDocument):
     id_ = "b-" + uuid4().hex
     graph = compile_building(id_, document)
+    encoded = document.model_dump_json()
     with closing(database()) as db, db:
-        db.execute("INSERT INTO buildings VALUES (?, ?, ?, ?)", (id_, document.name, 1, document.model_dump_json()))
-    return {"id": id_, "revision": 1, "warnings": layout_warnings(graph)}
+        # Serialize competing imports so retries open the existing model.
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute("SELECT id, revision FROM buildings WHERE document = ? ORDER BY id LIMIT 1",
+                              (encoded,)).fetchone()
+        if existing:
+            id_, revision = existing
+        else:
+            db.execute("INSERT INTO buildings VALUES (?, ?, ?, ?)", (id_, document.name, 1, encoded))
+            revision = 1
+    return {"id": id_, "revision": revision, "warnings": layout_warnings(graph)}
 
 
 class BuildingEdit(BaseModel):
