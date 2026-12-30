@@ -90,7 +90,7 @@ test('personal routing applies saved requirements, rechecks edits in place and c
   assert.equal(requests[0].credentials, 'omit')
   assert.equal(requests[0].body.use_saved_reports, true)
   assert.deepEqual(requests[0].body.profile, personal)
-  useSimulator.setState({ motion: { ...motion, progress: 0 }, status: 'running', confirmed: 'west_ground' })
+  useSimulator.setState({ motion: { ...motion, progress: 0 }, status: 'running', confirmed: 'west_ground', confirmationCurrent: true })
   useSimulator.getState().revisePersonal(edited)
   assert.equal(requests.length, 2)
   assert.equal(requests[0].signal.aborted, true)
@@ -185,4 +185,17 @@ test('an elapsed wall clock does not advance the Guest Mode demonstration clock'
   } finally {
     useSimulator.getState().disposePersonal()
   }
+})
+
+test('profile changes at an unconfirmed waypoint preserve progress and wait for landmark confirmation', t => {
+  const initial = useSimulator.getInitialState()
+  const position = { ...motion, progress: 0, walked: 8 }
+  useSimulator.setState({ ...initial, personal: true, motion: position, loading: false, status: 'paused' }, true)
+  t.after(() => useSimulator.getState().disposePersonal())
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Must wait for a checkpoint') })
+  useSimulator.getState().revisePersonal(initial.mobility)
+  assert.equal(fetch.mock.callCount(), 0)
+  assert.equal(useSimulator.getState().recoveryHold, true)
+  assert.equal(useSimulator.getState().motion.walked, 8)
+  assert.equal(useSimulator.getState().notice, null)
 })
