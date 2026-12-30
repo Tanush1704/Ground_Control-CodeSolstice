@@ -4,7 +4,7 @@ import { defaultFeatures, elevatorSeconds, features, mall, type Changes, type Pr
 import { atCheckpoint, landmarks, type RecoverySelection, type Reports } from './checkpoints'
 import { activeBuilding } from './building'
 import { communityRouteEffect, type CommunityReport } from './community'
-import { evidenceChanges, type EvidenceInput, type EvidenceSnapshot } from './evidence'
+import { evidenceChanges, expireEvidence, nextEvidenceExpiry, type EvidenceInput, type EvidenceSnapshot } from './evidence'
 import { configured, loadProfileEdits, profileById, saveProfileEdits, type Mobility, type ProfileEdits } from './mobility'
 import { advance, atNode, currentRest, legDistance, legWalking, plannedStatus, restProgress, type Motion, type MotionLeg, type PlaybackStatus } from './motion'
 
@@ -46,6 +46,7 @@ type Simulator = {
   useSavedReports: boolean
   setSavedReports: (enabled: boolean) => Promise<boolean>
   refreshCommunity: () => Promise<void>
+  expireLiveEvidence: () => void
   selectedCommunity: string | null
   selectCommunity: (id: string | null) => void
   evidenceVersion: number
@@ -100,6 +101,13 @@ function timedEvidence(state: Pick<Simulator, 'personal' | 'evidence'>) {
 
 export function evidenceParameters(state: Pick<Simulator, 'personal' | 'evidence' | 'useSavedReports'>) {
   return { evidence: timedEvidence(state) ?? undefined, use_saved_reports: state.useSavedReports || undefined }
+}
+
+export function liveEvidenceExpiry(state: Pick<Simulator, 'personal' | 'evidence' | 'evidenceSnapshot' |
+  'activeEvidenceSnapshot' | 'communitySnapshot'>) {
+  const live = state.personal || !state.evidence
+  return nextEvidenceExpiry(state.communitySnapshot, live ? state.evidenceSnapshot : null,
+    live ? state.activeEvidenceSnapshot : null)
 }
 
 export const useSimulator = create<Simulator>((set, get) => {
@@ -275,22 +283,31 @@ export const useSimulator = create<Simulator>((set, get) => {
     }
   }
 
-  function applyCommunity(snapshot: EvidenceSnapshot | null, enabled: boolean, event = 'Community evidence changed.') {
+  function applyCommunity(snapshot: EvidenceSnapshot | null, enabled: boolean, event = 'Community evidence changed.', expired = false) {
     const old = get()
     const delta = evidenceChanges(old.activeEvidenceSnapshot, snapshot)
     const action = communityRouteEffect(old.activeEvidenceSnapshot, snapshot, old.motion, old.status,
       old.routes?.resilience, old.assessmentOffset, old.loading || old.recoveryBusy, Boolean(old.routes?.accessible))
     const preview = old.routes?.uncertain_alternative
     const clearPreview = preview && delta.changed.some(id => preview.evidence?.features[id])
+    const route = old.routes?.accessible
+    const clearBadge = route && delta.lost.some(id => route.evidence?.features[id] === 'verified')
     set({
-      activeEvidenceSnapshot: snapshot, useSavedReports: enabled, evidenceBusy: false,
+      activeEvidenceSnapshot: snapshot, useSavedReports: enabled, evidenceBusy: expired && old.evidenceBusy,
       evidenceVersion: old.evidenceVersion + Number(delta.changed.length > 0 || old.useSavedReports !== enabled),
-      ...(clearPreview && old.routes ? { routes: { ...old.routes, uncertain_alternative: null } } : {}),
+      ...(old.routes && (clearPreview || clearBadge || action === 'fallbacks') ? { routes: {
+        ...old.routes,
+        accessible: clearBadge ? { ...route, evidence: undefined } : old.routes.accessible,
+        uncertain_alternative: clearPreview ? null : preview,
+        resilience: action === 'fallbacks' ? null : old.routes.resilience,
+      } } : {}),
       ...(clearPreview || action !== 'none' ? { preview: null } : {}),
     })
     if ((old.recoveryBusy && action !== 'none') || (old.recoveryRest && action === 'replan')) {
       holdRecovery(event + ' Confirm a landmark again before continuing recovery.')
     } else if (!old.recoveryHold && !old.recoveryRest && action === 'replan') {
+      if (expired && old.status === 'running') set({ status: 'paused' })
+      if (expired) set({ notice: event })
       replan(event, delta.changed)
     } else if (!old.recoveryHold && !old.recoveryRest && action === 'fallbacks') {
       reassess(old.motion, old.changes, event)
@@ -317,7 +334,22 @@ export const useSimulator = create<Simulator>((set, get) => {
     }
   }
 
+  function expireLiveEvidence() {
+    const state = get()
+    const now = Date.now()
+    const community = expireEvidence(state.communitySnapshot, now)
+    if (community !== state.communitySnapshot) set({ communitySnapshot: community })
+    if (state.evidence && !state.personal) return
+    const local = expireEvidence(state.evidenceSnapshot, now)
+    if (local !== state.evidenceSnapshot) set({ evidenceSnapshot: local })
+    const effective = expireEvidence(state.activeEvidenceSnapshot, now)
+    if (effective !== state.activeEvidenceSnapshot) {
+      applyCommunity(effective, state.useSavedReports, 'Infrastructure evidence expired. Check the remaining route before continuing.', true)
+    }
+  }
+
   async function refreshCommunity() {
+    expireLiveEvidence()
     fetchingCommunity?.abort()
     const current = new AbortController()
     fetchingCommunity = current
@@ -328,21 +360,23 @@ export const useSimulator = create<Simulator>((set, get) => {
       ])
       if (current.signal.aborted) return
       const state = get()
-      set({ communityReports: reports, communitySnapshot: snapshot, communityError: false })
+      set({ communityReports: reports, communitySnapshot: expireEvidence(snapshot, Date.now()), communityError: false })
       const input = state.evidence
       const survey = input ? null : currentSurvey()
       if ((!state.useSavedReports && !survey) || state.evidenceBusy) return
       const revision = resolving
       const evaluation = timedEvidence(state) ?? survey
+      const liveLocal = survey ?? (state.personal ? evaluation : null)
       const [local, combined] = await Promise.all([
-        survey ? getEvidence(survey, current.signal) : null,
+        liveLocal ? getEvidence(liveLocal, current.signal) : null,
         state.useSavedReports && evaluation ? getEvidence(evaluation, current.signal, true) : snapshot,
       ])
       const latest = get()
       if (current.signal.aborted || latest.evidenceBusy || latest.evidence !== input ||
           resolving !== revision || latest.useSavedReports !== state.useSavedReports) return
-      if (local) set({ evidenceSnapshot: local, selectedEvidence: latest.selectedEvidence ?? Object.keys(local.features)[0] ?? null })
-      applyCommunity(state.useSavedReports ? combined : local, state.useSavedReports,
+      if (local) set({ evidenceSnapshot: expireEvidence(local, Date.now()), selectedEvidence: latest.selectedEvidence ?? Object.keys(local.features)[0] ?? null })
+      const effective = state.useSavedReports ? combined : local
+      applyCommunity(input && !state.personal ? effective : expireEvidence(effective, Date.now()), state.useSavedReports,
         state.useSavedReports ? 'Community evidence changed.' : 'Building evidence changed.')
     } catch (issue) {
       if (!current.signal.aborted) {
@@ -437,6 +471,7 @@ export const useSimulator = create<Simulator>((set, get) => {
     useSavedReports: false,
     setSavedReports,
     refreshCommunity,
+    expireLiveEvidence,
     selectedCommunity: null,
     selectCommunity: selectedCommunity => set({ selectedCommunity }),
     evidenceVersion: 0,
