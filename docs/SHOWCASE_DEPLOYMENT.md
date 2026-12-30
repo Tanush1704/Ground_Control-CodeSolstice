@@ -1,6 +1,14 @@
 # GroundControl showcase setup
 
-**V6.1 CP-06 Preparation** includes a backend entry point for a hosted demonstration. Public deployment and hosted verification are pending. Use synthetic data and demonstration accounts only.
+[Open the showcase](https://groundcontrol-v61.vercel.app/) · [Guest Mode](https://groundcontrol-v61.vercel.app/?mode=guest) · [Frontend health check](https://groundcontrol-v61.vercel.app/api/health) · [Backend health check](https://tanush172008.pythonanywhere.com/api/health)
+
+Use synthetic demonstration accounts only. The hosted showcase uses a free frontend plan and one PythonAnywhere ASGI worker with persistent SQLite storage. The free web app requires monthly renewal. Storage and CPU are limited, and a restart may briefly return HTTP 502. Wait for both health checks to return HTTP 200 and `{"status":"ok"}` before resuming verification.
+
+### Hosted account requests
+
+Use the frontend URL for sign-in. Direct account requests to the backend return HTTP 403 by design. A signed-out session check through the frontend returns HTTP 401.
+
+On this host the application receives HTTP on a private socket after TLS termination. A deployment-only gateway forwards account requests over HTTPS to the fixed backend. Its private adapter verifies the gateway credential before marking the account request as HTTPS. The application still enforces the exact host, browser origin, secure cookie and CSRF requirements. Keep the gateway credential server-side and its verifier, startup adapter and hosting rules outside the public repository. A generic rewrite alone is insufficient when the hosting proxy loses the original scheme.
 
 ## Prepare the backend
 
@@ -14,7 +22,7 @@ Set the following variables in the backend environment. Use exact HTTPS origins 
 | `GROUNDCONTROL_ACCOUNT_ORIGIN` | Public frontend origin seen by the browser |
 | `GROUNDCONTROL_ACCOUNT_PROXY_ORIGIN` | HTTPS backend origin seen by the app after the trusted proxy forwards the request |
 
-Start Uvicorn with the application factory `server.showcase:create_app` and the `--factory` flag. Use the host's private socket or internal listener. Trust forwarded headers only from the hosting proxy and ensure it communicates the original HTTPS scheme. Check `/api/health` before connecting the frontend.
+On a host that reliably forwards the HTTPS scheme, start Uvicorn with the application factory `server.showcase:create_app` and the `--factory` flag. Use the host's private socket or internal listener. Trust forwarded headers only from the hosting proxy and ensure it communicates the original HTTPS scheme. Check `/api/health` before connecting the frontend.
 
 The factory selects separate SQLite files for accounts, buildings and reports. It enforces `GROUNDCONTROL_PUBLIC_DEMO_READ_ONLY=1` and clears the CORS allowlist. Shared writes are blocked. Account registration, profile updates and journey history still write to private storage. Reuse the same private directory across restarts.
 
@@ -24,7 +32,7 @@ Build the matching public commit with Node.js 22, `npm ci` and `npm run build`. 
 
 Forward requests under `/api/` through the frontend origin to the backend, preserving the path, browser Origin, session cookies and CSRF headers. Keep the proxy configuration outside the repository. The account API accepts the configured backend host for forwarded requests and still requires the frontend origin for browser writes.
 
-## Verify before announcing a deployment
+## Verify a release
 
 - Check the public root and `/?mode=guest` in a fresh browser without a hosting login. Confirm Guest Mode needs no registration and the initial catalog shows only Grandview Mall.
 - Register a demonstration account, reload, switch among the five starter profiles and check saved settings across a backend restart. Verify secure session cookies and rejection of foreign origins and missing CSRF tokens on protected writes.
