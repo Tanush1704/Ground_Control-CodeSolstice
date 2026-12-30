@@ -1,7 +1,9 @@
+import { useLiveEvidence } from '../simulation/useLiveEvidence'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Camera, Clock, MapPin, Pause, Play, Settings2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { buildingHeaders, buildingId, getBuildings, switchBuilding, type BuildingSummary } from '../simulation/building'
+import { floorName } from '../simulation/guidance'
 import { landmarkLabel, landmarks } from '../simulation/checkpoints'
 import { destinations, duration, featureById, mall, nodes, type CameraMode } from '../simulation/mall'
 import { useSimulator } from '../simulation/store'
@@ -22,7 +24,7 @@ type Props = {
   accountOpen: boolean; refreshSession: () => void
 }
 const starts = Object.values(nodes).filter(node => node.destination || node.kind === 'entrance' || landmarks[node.id])
-const place = (id: string) => nodes[id].label ? nodes[id].label + ' · ' + mall.floors.find(f => f.id === nodes[id].floor)?.label : landmarkLabel(id)
+const place = (id: string) => nodes[id].label ? nodes[id].label + ' · ' + floorName(nodes[id].floor) : landmarkLabel(id)
 
 function PlaceSearch({ origin, value, change, disabled }: {
   origin?: boolean; value: string; change: (id: string) => void; disabled: boolean
@@ -79,7 +81,7 @@ function RouteSummary() {
   const backups = routes?.resilience?.failures.filter(item => item.last_use + offset >= index)
   return <div className="trip-summary">
     {communityError && <p role="alert">Report refresh failed. Conditions may have changed.</p>}
-    {error ? <p role="alert">{error} <button className="resilience-button" onClick={retry}>Retry</button></p>
+    {error ? <p role="alert">{notice && <>{notice} </>}{error} <button className="resilience-button" onClick={retry}>Retry</button></p>
       : loading ? <p role="status">Checking your route…</p>
       : route ? <>
         <strong><Clock size={17} /> {duration((route.duration_seconds ?? 0) + approachSeconds)} · {(route.distance + approachDistance).toFixed(1)} m</strong>
@@ -196,18 +198,12 @@ function PersonalJourney({ profile, profiles, settings, session, refreshSession 
     }
   }
 
+  useLiveEvidence()
+
   useEffect(() => {
     void getBuildings().then(setCatalog).catch(() => setCatalogError(true))
     void history('GET')
-    const poll = () => { if (!document.hidden) void useSimulator.getState().refreshCommunity() }
-    poll()
-    const timer = window.setInterval(poll, 30000)
-    document.addEventListener('visibilitychange', poll)
-    return () => {
-      historyRequest.current?.abort()
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', poll)
-    }
+    return () => historyRequest.current?.abort()
   }, [])
 
   function navigate() {
