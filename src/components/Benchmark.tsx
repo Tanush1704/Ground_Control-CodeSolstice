@@ -1,5 +1,5 @@
 import { ArrowLeft, BarChart3, RotateCcw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckpointBenchmark } from './CheckpointBenchmark'
 import { EvidenceBenchmark } from './EvidenceBenchmark'
 import { getBenchmark, type BenchmarkResult } from '../simulation/api'
@@ -9,6 +9,8 @@ const show = (value: number | null, unit: string) => value === null ? '—' : va
 type View = 'disruptions' | 'evidence' | 'checkpoints'
 
 export function Benchmark({ onBack, initialView = 'disruptions' }: { onBack: () => void; initialView?: View }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
   const [view, setView] = useState(initialView)
   const [revision, setRevision] = useState(0)
   const [answer, setAnswer] = useState<{ revision: number; data: BenchmarkResult | null }>()
@@ -25,16 +27,17 @@ export function Benchmark({ onBack, initialView = 'disruptions' }: { onBack: () 
 
   return <section className="panel benchmark" aria-label="Routing benchmark" aria-busy={view === 'disruptions' && data === undefined}>
     <div className="resilience-heading">
-      <div className="panel-heading"><span className="section-icon"><BarChart3 size={19} /></span><h2>Routing benchmark</h2></div>
+      <div className="panel-heading"><span className="section-icon"><BarChart3 size={19} /></span><h2 ref={heading} tabIndex={-1}>Routing benchmarks</h2></div>
       <button className="resilience-button" onClick={onBack}><ArrowLeft size={14} /> Simulator</button>
     </div>
-    <div className="benchmark-mode" aria-label="Benchmark views">
+    <p className="benchmark-method">Reproducible scenarios in the synthetic Grandview model.</p>
+    <div className="benchmark-mode" role="group" aria-label="Benchmark scenarios">
       <button className="resilience-button" aria-pressed={view === 'disruptions'} onClick={() => setView('disruptions')}>Disruptions</button>
       <button className="resilience-button" aria-pressed={view === 'evidence'} onClick={() => setView('evidence')}>Evidence</button>
       <button className="resilience-button" aria-pressed={view === 'checkpoints'} onClick={() => setView('checkpoints')}>Checkpoints</button>
     </div>
     {view === 'checkpoints' ? <CheckpointBenchmark /> : view === 'evidence' ? <EvidenceBenchmark /> : <>
-    <p>Each strategy runs the same synthetic mall scenarios. Recovery succeeds when the planned walk to the disruption and the remaining route satisfy the visitor’s physical and endurance constraints.</p>
+    <p>Recovery counts when both the approach and the remaining route fit the visitor’s mobility and walking requirements.</p>
     <div className="benchmark-toolbar">
       <b>{data ? `${data.scenarios.length} simulated disruptions` : 'Fixed simulated disruptions'}</b>
       <button className="resilience-button" disabled={data === undefined} onClick={() => setRevision(value => value + 1)}><RotateCcw size={14} /> Run benchmark again</button>
