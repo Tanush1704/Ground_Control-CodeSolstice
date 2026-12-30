@@ -1,5 +1,5 @@
 import { palette } from '../palette'
-import { lifts, mall, nodes, ramps, type Position, type Room } from './mall'
+import { isMall, lifts, mall, nodes, ramps, type Position, type Room } from './mall'
 
 export type Shape = {
   kind: 'box' | 'round' | 'leaves'
@@ -10,6 +10,16 @@ export type Shape = {
   wall?: boolean
   finish?: 'glass' | 'metal' | 'light' | 'stone'
 }
+
+export const verticalFlights = isMall ? mall.edges.flatMap(edge => {
+  const survey = edge.survey
+  if ((survey.kind !== 'stairs' && survey.kind !== 'escalator') || !survey.stepCount || !survey.clearWidth) return []
+  const bottom = nodes[edge.from], top = nodes[edge.to]
+  if (bottom.floor === top.floor) return []
+  return [{ bottom, top, width: survey.clearWidth, count: survey.stepCount }]
+}) : []
+
+export const storefrontSignHeight = 2.24
 
 export function makeFloor(level: number) {
   const shapes: Shape[] = []
@@ -101,8 +111,8 @@ export function makeFloor(level: number) {
     }
     const signWidth = Math.min(w - .3, Math.max(2.5, doorWidth + 1.2))
     const signX = Math.max(left + signWidth / 2 + .1, Math.min(right - signWidth / 2 - .1, door))
-    box([signX, 1.94, front], [signWidth, .42, .14], palette.ink)
-    box([signX, 1.69, front], [signWidth - .15, .023, .085], '#fff2d3', 'light')
+    box([signX, storefrontSignHeight, front], [signWidth, .42, .14], palette.ink)
+    box([signX, storefrontSignHeight - .25, front], [signWidth - .15, .023, .085], '#fff2d3', 'light')
     box([x, 2.08, back + (entry === 'north' ? -.16 : .16)], [w * .72, .035, .075], '#fff2d3', 'light')
     if (theme === 'food') {
       for (let dx = left + 1.5; dx < right - .9; dx += 2.35) {
@@ -179,10 +189,12 @@ export function makeFloor(level: number) {
     for (const [left, right] of spans) floor((left + right) / 2, (rear + front) / 2, right - left, front - rear)
     const westRear = west.front - west.cabinDepth - .09
     floor(west.x, (rear + westRear) / 2, westHalf * 2, westRear - rear)
-    floor(0, -1.06, 32, .52)
-    floor(-8.48, .19, 15.04, 1.98)
-    floor(2.6, .19, 3.34, 1.98)
-    floor(10.54, .19, 10.92, 1.98)
+    const landing = Math.min(...verticalFlights.map(flight => flight.top.z))
+    floor(0, (front + landing) / 2, 32, landing - front)
+    const rim = 1.18
+    floor(-8.48, (rim + landing) / 2, 15.04, rim - landing)
+    floor(2.6, (rim + landing) / 2, 3.34, rim - landing)
+    floor(10.54, (rim + landing) / 2, 10.92, rim - landing)
     floor(-11.6, 5.07, 8.8, 7.8)
     floor(12.8, 3.05, 6.4, 3.8)
     rail(-11.6, 8.94, 8.8, true)
@@ -205,8 +217,8 @@ export function makeFloor(level: number) {
   for (const side of [-1, 1]) {
     box([15.5, .96, -1 + side * (exit.clearWidth + .15) / 2], [.15, 1.92, .15], '#769485')
   }
-  box([15.5, 1.96, -1], [.22, .14, 2.39], '#769485')
-  box([15.39, 1.96, -1], [.055, .36, 1.74], palette.ink)
+  box([15.5, 2.24, -1], [.22, .14, 2.39], '#769485')
+  box([15.39, 2.24, -1], [.055, .36, 1.74], palette.ink)
   box([15.49, exit.threshold / 2, -1], [.9, exit.threshold, exit.clearWidth], '#c2d7c4')
 
   for (const [key, lift] of lifts) {
@@ -239,8 +251,8 @@ export function makeFloor(level: number) {
 }
 
 // Door panels are cosmetic. Give the avatar clearance while crossing or clearing the sill.
-export function liftDoorOffset(lateral: number, z: number, atLanding: boolean, online: boolean, clearing: boolean) {
-  const nearby = atLanding && Math.abs(lateral) < .86 && Math.abs(z + 1.32) < 1.1
-  const immediate = nearby && z < -1.08 && Math.abs(z + 1.32) < .53
+export function liftDoorOffset(lateral: number, fromSill: number, atLanding: boolean, online: boolean, clearing: boolean) {
+  const nearby = atLanding && Math.abs(lateral) < .86 && Math.abs(fromSill) < 1.1
+  const immediate = nearby && fromSill < .24 && Math.abs(fromSill) < .53
   return { displacement: nearby && (online || immediate || clearing) ? 1.18 : .41, immediate }
 }
