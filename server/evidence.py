@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -112,9 +112,10 @@ class SimulationEvidence(BaseModel):
 class FeatureEvidence:
     state: InfrastructureState
     observations: tuple[Observation, ...]
+    recheck_at: datetime | None = None
 
     def payload(self) -> dict:
-        return {"state": self.state.value, "observations": [
+        return {"state": self.state.value, "recheck_at": self.recheck_at, "observations": [
             item.model_dump(mode="json", exclude={"scanner"} if item.scanner is None else None)
             for item in self.observations
         ]}
@@ -146,7 +147,15 @@ class EvidenceSnapshot:
                 latest[item.source] = max(latest.get(item.source, item.observed_at), item.observed_at)
             current = tuple(sorted((item for item in entries if item.observed_at == latest[item.source]),
                                    key=lambda item: (item.observed_at, item.source, item.available), reverse=True))
-            features[feature] = FeatureEvidence(resolve_state(feature, entries, as_of=now), current)
+            state = resolve_state(feature, entries, as_of=now)
+            expiries = set()
+            last_timestamp = datetime.max.replace(tzinfo=UTC)
+            for item in current:
+                validity = timedelta(seconds=item.valid_for_seconds)
+                if now - item.observed_at < validity and item.observed_at <= last_timestamp - validity:
+                    expiries.add(item.observed_at + validity)
+            deadline = next((expiry for expiry in sorted(expiries) if resolve_state(feature, entries, as_of=expiry) != state), None)
+            features[feature] = FeatureEvidence(state, current, deadline)
         return cls(now, features)
 
     def state(self, feature: str) -> InfrastructureState | None:
